@@ -256,6 +256,8 @@ $moiGhi = fn (string $c, array $s = []): array => goi('POST', 'api/ghi', ['cau' 
 $g1 = $moiGhi('họp A 14h30 ngày mai');
 $g2 = $moiGhi('nộp B', ['loai' => 'thoi_han', 'han' => $ngay('+10 days'), 'ca_ngay' => true]);
 $g3 = $moiGhi('khám bệnh kín 9h ngày mai', ['rieng_tu' => true]);
+$g5 = $moiGhi('dự án kín', ['loai' => 'du_an', 'bat_dau' => $ngay('+1 day'), 'ket_thuc' => $ngay('+9 days'), 'rieng_tu' => true]);
+$g6 = $moiGhi('họp D 9h ngày mai', ['du_an_id' => $g5['id']]);
 $g4 = $moiGhi('nộp C', ['loai' => 'thoi_han', 'han' => $ngay('+10 days') . ' 17:00', 'ca_ngay' => false]);
 $cookieGiu = $cookie;
 $cookie = '';
@@ -268,6 +270,7 @@ la('hạn cả ngày nhắc 8 giờ sáng trước 1 và 3 ngày', [$ngay('+10 d
     [$sk["muc-{$g2['id']}"]['bat_dau'], $sk["muc-{$g2['id']}"]['ket_thuc'], $sk["muc-{$g2['id']}"]['nhac'], $sk["muc-{$g2['id']}"]['tieu_de']]);
 la('hạn có giờ', [30, 1980, 4860], $sk["muc-{$g4['id']}"]['nhac']);
 la('mục riêng tư không lộ nội dung', [false, 'Việc riêng'], [str_contains($l['tho'], 'bệnh'), $sk["muc-{$g3['id']}"]['tieu_de']]);
+la('tên dự án riêng tư không lộ qua mục con', [false, true], [str_contains($l['tho'], 'kín'), isset($sk["muc-{$g6['id']}"])]);
 la('việc đã làm không sang lịch', false, str_contains($l['tho'], 'Ghi tiếp'));
 la('khoá không mở được phần khác', 401, (function () use ($khoaG): int {
     global $cookie;

@@ -8,7 +8,7 @@ use DateTimeImmutable;
 /** Đọc và ghi các mục nhật ký. */
 final class KhoMuc
 {
-    private const CHON = 'SELECT m.*, g.ngay, g.luc, g.noi_dung, l.dang, l.ten AS loai_ten, d.tieu_de AS du_an_ten,
+    private const CHON = 'SELECT m.*, g.ngay, g.luc, g.noi_dung, l.dang, l.ten AS loai_ten, d.tieu_de AS du_an_ten, d.rieng_tu AS du_an_rieng_tu,
             (SELECT GROUP_CONCAT(n.ten ORDER BY n.ten SEPARATOR "\n") FROM muc_nhan mn JOIN nhan n ON n.id = mn.nhan_id WHERE mn.muc_id = m.id) AS nhan
         FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
         LEFT JOIN muc d ON d.id = m.du_an_id AND d.xoa_luc IS NULL';
@@ -486,6 +486,7 @@ final class KhoMuc
         foreach (['ca_ngay', 'quan_trong', 'rieng_tu', 'can_xem_lai'] as $c) {
             $m[$c] = (bool) $m[$c];
         }
+        $m['du_an_rieng_tu'] = (bool) $m['du_an_rieng_tu'];
         $m['nhan'] = $m['nhan'] === null ? [] : explode("\n", $m['nhan']);
         return $m;
     }
