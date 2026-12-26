@@ -132,6 +132,19 @@ final class Api
                 exit;
             case 'POST thu/xoa':
                 return Thu::xoaHet();
+            case 'GET gemini':
+                return Gemini::trangThai();
+            case 'POST gemini/khoa':
+                return Gemini::luuKhoa($d);
+            case 'POST gemini/xoa-khoa':
+                return Gemini::xoaKhoa();
+            case 'POST gemini/bat':
+                return Gemini::bat(($d['bat'] ?? null) === true);
+            case 'POST gemini/chay':
+                Gemini::chay(1);
+                return Gemini::trangThai();
+            case 'POST gemini/thu':
+                return Gemini::motThu(self::chuoi($d, 'ma'));
             case 'POST google/nhac':
                 return NhacGoogle::datCachNhac($d);
         }

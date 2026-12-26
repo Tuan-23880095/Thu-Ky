@@ -85,7 +85,15 @@ final class Thu
             if (is_string($d['hop_thu'] ?? null) && filter_var($d['hop_thu'], FILTER_VALIDATE_EMAIL)) {
                 self::luuCaiDat(['hop_thu' => $d['hop_thu']]);
             }
-            return ['viec' => self::viec()];
+            $viec = self::viec();
+            if (($viec['kieu'] ?? null) !== 'ngay') {
+                try {
+                    Gemini::chay(20); // Google cho tập lệnh chờ tối đa 60 giây.
+                } catch (\Throwable $e) {
+                    error_log('Thu Ky: Gemini loi ' . $e::class . ' ' . basename($e->getFile()) . ':' . $e->getLine());
+                }
+            }
+            return ['viec' => $viec];
         }
         $kieu = $d['kieu'] ?? null;
         if (!in_array($kieu, ['ngay', 'nam'], true) || !is_int($d['den'] ?? null) || !is_array($d['thu'] ?? null) || count($d['thu']) > 100) {
@@ -155,23 +163,34 @@ final class Thu
         };
         CSDL::chay('INSERT INTO thu (ma, luong, luc, nguoi_gui, nguoi_nhan, tieu_de, noi_dung, dinh_kem, nhom) VALUES (?,?,?,?,?,?,?,?,?)',
             [$t['ma'], $t['luong'], $luc, $nguoi, $dong('nguoi_nhan', 500), $tieuDe, mb_substr($noiDung, 0, 200000), mb_substr(DocCau::chuanUnicode(mb_scrub(implode(', ', $tep))), 0, 1000), $kq['nhom']]);
-        $muc = [];
-        foreach ($kq['muc'] as $m) {
-            // Khoá theo chuỗi thư và ngày: thư trả lời nhắc lại cùng một cuộc họp không sinh thêm mục.
-            $muc[] = ['ma' => sha1($t['luong'] . ':' . $m['khoa']), 'ghi_chu' => 'Thư từ ' . self::ten($nguoi) . ', ' . date('d/m/Y', strtotime($luc)) . ".\n" . $m['cau']] + $m;
-        }
-        DienSan::tuThu($muc, !$thuCu);
+        self::vaoLich($t['luong'], $nguoi, $luc, $kq['muc'], !$thuCu);
         return true;
+    }
+
+    /** Đưa hạn và lịch của một thư vào khay Cần xem lại. Khoá theo chuỗi thư và ngày: thư trả lời nhắc lại cùng một cuộc họp không sinh thêm mục. */
+    public static function vaoLich(string $luong, string $nguoi, string $luc, array $ds, bool $capNhat): void
+    {
+        $co = fn (string $khoa): bool => CSDL::mot('SELECT 1 FROM nguon_muc WHERE nguon = "thu" AND ma = ?', [sha1("$luong:$khoa")]) !== null;
+        $muc = [];
+        foreach ($ds as $m) {
+            // Cùng ngày mà lần đọc trước coi là lịch, lần này coi là hạn (hay ngược lại): vẫn là một mục.
+            [$kieu, $ngay] = explode(':', $m['khoa']);
+            $kia = ($kieu === 'han' ? 'lich' : 'han') . ":$ngay";
+            $ma = sha1("$luong:" . (!$co($m['khoa']) && $co($kia) ? $kia : $m['khoa']));
+            $muc[$ma] ??= ['ma' => $ma, 'ghi_chu' => 'Thư từ ' . self::ten($nguoi) . ', ' . date('d/m/Y', strtotime($luc)) . ".\n" . $m['cau']] + $m;
+        }
+        DienSan::tuThu(array_values($muc), $capNhat);
     }
 
     // ---- Đọc ----
 
     public static function ngay(string $ngay): array
     {
-        $hop = self::caiDat()['hop_thu'];
-        return array_map(fn (array $t): array => ['nguoi' => self::ten($t['nhom'] === 'da_gui' ? $t['nguoi_nhan'] : $t['nguoi_gui']),
+        [$hop, $gemini] = [self::caiDat()['hop_thu'], Gemini::dangBat()];
+        return array_map(fn (array $t): array => ['gemini' => $gemini && !in_array($t['nhom'], ['da_gui', 'quang_cao'], true),
+            'nguoi' => self::ten($t['nhom'] === 'da_gui' ? $t['nguoi_nhan'] : $t['nguoi_gui']),
             'duong_dan' => 'https://mail.google.com/mail/?authuser=' . rawurlencode($hop) . '#all/' . $t['luong']] + $t,
-            CSDL::tatCa('SELECT ma, luong, luc, nguoi_gui, nguoi_nhan, tieu_de, LEFT(noi_dung, 20000) AS noi_dung, dinh_kem, nhom FROM thu WHERE luc >= ? AND luc < ? + INTERVAL 1 DAY ORDER BY nhom, luc', [$ngay, $ngay]));
+            CSDL::tatCa('SELECT ma, luong, luc, nguoi_gui, nguoi_nhan, tieu_de, LEFT(noi_dung, 20000) AS noi_dung, dinh_kem, nhom, tom_tat FROM thu WHERE luc >= ? AND luc < ? + INTERVAL 1 DAY ORDER BY nhom, luc', [$ngay, $ngay]));
     }
 
     /** In mọi thư ra một tệp Markdown, theo từng ngày để không giữ cả năm trong bộ nhớ. */
@@ -182,12 +201,12 @@ final class Thu
             echo "\n## " . date('d/m/Y', strtotime($ngay)) . "\n";
             foreach (CSDL::tatCa('SELECT * FROM thu WHERE luc >= ? AND luc < ? + INTERVAL 1 DAY ORDER BY luc', [$ngay, $ngay]) as $t) {
                 echo "\n### " . substr($t['luc'], 11, 5) . ' ' . ($t['tieu_de'] ?: '(không tiêu đề)') . "\n\n- Từ: {$t['nguoi_gui']}\n- Đến: {$t['nguoi_nhan']}\n"
-                    . ($t['dinh_kem'] === '' ? '' : "- Tệp đính kèm (không tải về): {$t['dinh_kem']}\n") . "\n" . $t['noi_dung'] . "\n";
+                    . ($t['dinh_kem'] === '' ? '' : "- Tệp đính kèm (không tải về): {$t['dinh_kem']}\n") . ($t['tom_tat'] === '' ? '' : '- Gemini tóm tắt: ' . str_replace("\n", ' ', $t['tom_tat']) . "\n") . "\n" . $t['noi_dung'] . "\n";
             }
         }
     }
 
-    private static function ten(string $s): string
+    public static function ten(string $s): string
     {
         return trim(preg_replace('/\s*<[^>]*>/', '', $s), " \"'") ?: trim($s, '<> ');
     }

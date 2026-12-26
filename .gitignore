@@ -1,5 +1,6 @@
 # Dữ liệu và cấu hình thật không bao giờ nằm trong repo này (repo công khai).
 config.php
+*.key
 /private/
 /sao-luu/
 *.json.gz

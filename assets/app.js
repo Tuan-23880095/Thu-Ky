@@ -195,16 +195,22 @@
   }
 
   function dongThu(t, ngay) {
-    return h('li', { 'data-thu': t.ma },
+    const dong = h('li', { 'data-thu': t.ma },
       h('span.luc', {}, gio(t.luc)),
-      h('details.than', {}, h('summary', {}, h('span', {}, t.tieu_de || '(không tiêu đề)', h('span.phu', {}, h('span', {}, NHOM_THU[t.nhom]), h('span', {}, (t.nhom === 'da_gui' ? 'đến ' : 'từ ') + t.nguoi)))),
+      h('details.than', {}, h('summary', {}, h('span', {}, t.tieu_de || '(không tiêu đề)', h('span.phu', {}, h('span', {}, NHOM_THU[t.nhom]), h('span', {}, (t.nhom === 'da_gui' ? 'đến ' : 'từ ') + t.nguoi)),
+        t.tom_tat && h('span.tom-tat', {}, t.tom_tat))),
         t.dinh_kem && h('p.mo', {}, 'Tệp đính kèm, xem trong Gmail: ' + t.dinh_kem),
         h('pre.gui', { tabIndex: 0 }, t.noi_dung || '(không có chữ)'),
         h('div.hang', {}, h('a', { href: t.duong_dan, target: '_blank', rel: 'noopener' }, 'Mở trong Gmail'),
           h('button', { type: 'button', onclick: async (e) => {
             e.target.disabled = true;
             try { const m = await goi('POST', 'ghi', { cau: (t.tieu_de || 'Thư từ ' + t.nguoi) + `\nThư từ ${t.nguoi}`, ngay }); taiLai(); moMuc(m); } catch (e2) { baoLoi(e2); e.target.disabled = false; }
-          } }, 'Ghi thành mục'))));
+          } }, 'Ghi thành mục'),
+          t.gemini && h('button', { type: 'button', onclick: async (e) => {
+            e.target.disabled = true; e.target.textContent = 'Gemini đang đọc…';
+            try { Object.assign(t, await goi('POST', 'gemini/thu', { ma: t.ma })); const moi = dongThu(t, ngay); moi.querySelector('details').open = true; dong.replaceWith(moi); thongBao('Gemini đã đọc xong thư'); } catch (e2) { baoLoi(e2); e.target.disabled = false; e.target.textContent = 'Nhờ Gemini đọc'; }
+          } }, t.tom_tat ? 'Nhờ Gemini đọc lại' : 'Nhờ Gemini đọc'))));
+    return dong;
   }
 
   async function moMuc(m) {
@@ -695,6 +701,7 @@
     const khungGoogle = h('div.the');
     const khungHopViec = h('div.the');
     const khungThu = h('div.the');
+    const khungGemini = h('div.the', { id: 'gemini' });
     const khungTram = h('div.the', { id: 'tram' });
     const capNhatLoai = async (cach, duong, d) => { try { loai = await goi(cach, duong, d); veLoai(); return true; } catch (e) { baoLoi(e); veLoai(); return false; } };
     const veLoai = () => {
@@ -716,7 +723,7 @@
     khung('cai-dat', h('h1', {}, 'Cài đặt'), khungLoai,
       h('div.the', {}, h('h2', {}, 'Tải dữ liệu về'), h('p', {}, 'JSON chứa đầy đủ và khôi phục lại được. HTML để đọc và in. Thư trường tải riêng ở mục Thư trường.'),
         h('div.hang', {}, h('a', { href: GOC + 'api/xuat?dang=json', download: '' }, 'Tải JSON'), h('a', { href: GOC + 'api/xuat?dang=html', download: '' }, 'Tải HTML'))),
-      khungHopViec, khungGoogle, khungThu, khungTram,
+      khungHopViec, khungGoogle, khungThu, khungGemini, khungTram,
       h('div.the', {}, h('h2', {}, 'Thùng rác'), h('p', {}, 'Mục đã xoá được giữ 30 ngày.'), rac),
       h('form.the', { onsubmit: async (e) => {
         e.preventDefault(); loiMk.textContent = '';
@@ -731,6 +738,7 @@
         if (!khungGoogle.querySelector('textarea')) goi('GET', 'google').then((d) => veGoogle(khungGoogle, d), baoLoi);
         goi('GET', 'dien-hop-viec').then((d) => veHopViec(khungHopViec, d), baoLoi);
         if (!khungThu.querySelector('ol')) goi('GET', 'thu').then((d) => veThu(khungThu, d, () => luot === doiManHinh), baoLoi);
+        if (!khungGemini.querySelector('input')?.value) goi('GET', 'gemini').then((d) => veGemini(khungGemini, d, () => luot === doiManHinh), baoLoi);
         if (!khungTram.querySelector('ol')) goi('GET', 'co-van/tram').then((d) => veTram(khungTram, d), baoLoi);
         rac.replaceChildren(ds.length ? h('ul.ds', {}, ds.map((m) => h('li', {}, h('span.luc', {}, m.xoa_luc.slice(8, 10) + '/' + m.xoa_luc.slice(5, 7)), h('span.than', {}, m.tieu_de),
           h('button', { onclick: () => goi('POST', `muc/${m.id}/khoi-phuc`).then(() => { thongBao('Đã khôi phục'); taiLai(); }, baoLoi) }, 'Khôi phục')))) : h('p.trong', {}, 'Thùng rác trống.'));
@@ -859,11 +867,51 @@
       d.da_tao && h('div.hang', {}, dangLay ? h('button', { onclick: lam('thu/nam', { lay: false }, 'Đã dừng. Thư đã lấy vẫn còn.') }, 'Dừng')
         : h('button', { className: nam ? '' : 'chinh', onclick: lam('thu/nam', { lay: true }, 'Đã nhận. Đợt đầu bắt đầu trong khoảng 10 phút.') }, nam ? 'Lấy lại thư 1 năm' : 'Lấy thư 1 năm qua'),
       d.so_thu > 0 && h('a', { href: GOC + 'api/thu/md', download: '' }, 'Tải tất cả thành tệp .md')),
-      h('p.mo', {}, 'Phân loại bằng luật viết sẵn trên máy chủ này, thư không gửi cho dịch vụ AI nào. Mục đọc từ thư nằm trong khay Cần xem lại.'),
+      h('p.mo', {}, 'Phân loại bằng luật viết sẵn trên máy chủ này. Thư chỉ gửi sang Gemini khi bật ở phần bên dưới. Mục đọc từ thư nằm trong khay Cần xem lại.'),
       h('div.hang', {}, h('button', { className: d.da_tao ? '' : 'chinh', onclick: lam('thu/tao') }, d.da_tao ? 'Tạo lại tập lệnh' : 'Tạo tập lệnh nối'),
         d.da_tao && h('button.nguy', { onclick: lam('thu/ngat', {}, 'Đã ngắt. Thư đã lấy vẫn còn.') }, 'Ngắt'),
         d.so_thu > 0 && h('button.nguy', { onclick: () => { if (window.confirm('Xoá mọi thư đã lấy khỏi Thu Ký? Thư trong Gmail không đổi. Mục đã sửa trên lịch được giữ.')) lam('thu/xoa', {}, 'Đã xoá thư khỏi Thu Ký')(); } }, 'Xoá thư đã lấy'))].filter(Boolean));
     if (dangLay) henThu = setTimeout(() => { if (conMo()) goi('GET', 'thu').then((x) => conMo() && veThu(khung, x, conMo), baoLoi); }, 30000);
+  }
+
+  // ---- Phân tích thư bằng Gemini ----
+
+  function veGemini(khung, d, conMo) {
+    const lam = (duong, than, chu) => async (e) => {
+      const nut = e?.target;
+      if (nut) nut.disabled = true;
+      try { veGemini(khung, await goi('POST', duong, than), conMo); if (chu) thongBao(chu); } catch (e2) { baoLoi(e2); if (nut) nut.disabled = false; }
+    };
+    const oKhoa = h('input', { type: 'password', autocomplete: 'off', required: true, maxLength: 300, spellcheck: false, placeholder: d.co_khoa ? 'Dán khoá mới để thay' : 'Dán khoá vào đây' });
+    const loi = h('p.loi', { role: 'alert' }, d.loi || '');
+    const nutLuu = h('button', { type: 'submit', className: d.co_khoa ? '' : 'chinh' }, 'Lưu khoá');
+    const tienDo = h('p', { role: 'status' }, !d.co_khoa ? 'Chưa có khoá.'
+      : !d.bat ? 'Đã có khoá. Phân tích thư đang tắt.'
+        : 'Đang bật. ' + (d.con ? `Còn ${d.con} thư chờ đọc.` : 'Không còn thư nào chờ đọc.')
+          + (d.thang_nay ? ` Tháng này đã đọc ${d.thang_nay} thư, khoảng ${d.usd.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} USD.` : ''));
+    khung.replaceChildren(...[h('h2', {}, 'Phân tích thư bằng Gemini'), tienDo,
+      h('form.hang', { onsubmit: async (e) => {
+        e.preventDefault(); loi.textContent = ''; nutLuu.disabled = true; nutLuu.textContent = 'Đang thử khoá…';
+        try { const k = await goi('POST', 'gemini/khoa', { khoa: oKhoa.value }); veGemini(khung, k, conMo); thongBao('Đã lưu khoá Gemini'); } catch (e2) { loi.textContent = e2.message; nutLuu.disabled = false; nutLuu.textContent = 'Lưu khoá'; }
+      } }, h('label.o', {}, 'Khoá Gemini API', oKhoa), nutLuu), loi,
+      h('p.mo', {}, 'Lấy khoá ở ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), '. Khoá chỉ nằm trên máy chủ, không hiện lại ở đây và không có trong bản sao lưu.'),
+      d.co_khoa && h('p', {}, 'Khi bật, tiêu đề, tên người gửi, tên tệp đính kèm và nội dung thư nhận từ 7 ngày trước trở đi được gửi sang Google để tóm tắt, phân loại và tìm thời hạn. Không gửi tệp đính kèm, thư đã gửi, thư quảng cáo hay nhật ký.'),
+      d.co_khoa && h('p.mo', {}, 'Nên dùng khoá của dự án đã bật thanh toán: khi đó Google không dùng nội dung để cải tiến sản phẩm. Với khoá miễn phí, Google có dùng và người của Google có thể đọc.'),
+      d.co_khoa && h('div.hang', {},
+        d.bat ? h('button', { onclick: lam('gemini/bat', { bat: false }, 'Đã tắt. Thư không còn gửi sang Google.') }, 'Tắt') : h('button.chinh', { onclick: lam('gemini/bat', { bat: true }, 'Đã bật phân tích thư') }, 'Bật phân tích thư'),
+        d.bat && d.con > 0 && h('button.chinh', { onclick: async (e) => {
+          e.target.disabled = true;
+          try {
+            for (let k = d; k.con > 0 && conMo();) {
+              tienDo.textContent = `Gemini đang đọc, còn ${k.con} thư…`;
+              const sau = await goi('POST', 'gemini/chay');
+              if (sau.con >= k.con || !sau.bat) { veGemini(khung, sau, conMo); if (!sau.loi) thongBao('Chưa đọc thêm được thư nào, hãy thử lại sau ít phút'); return; }
+              k = sau;
+              if (!k.con) { veGemini(khung, k, conMo); thongBao('Đã đọc xong'); return; }
+            }
+          } catch (e2) { baoLoi(e2); e.target.disabled = false; }
+        } }, 'Đọc ngay'),
+        h('button.nguy', { onclick: (e) => { if (window.confirm('Xoá khoá Gemini khỏi máy chủ? Phân tích thư sẽ tắt.')) lam('gemini/xoa-khoa', {}, 'Đã xoá khoá')(e); } }, 'Xoá khoá'))].filter(Boolean));
   }
 
   // ---- Cố vấn ----

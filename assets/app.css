@@ -82,6 +82,9 @@ ul.ds>li:first-child{border-top:0}
 .than button.ten{border:0;padding:0;min-height:0;text-align:left;font-weight:600;border-radius:4px}
 .than button.ten:hover{text-decoration:underline}
 .phu{color:var(--mo);font-size:.9rem;display:flex;flex-wrap:wrap;gap:0 .75rem}
+.tom-tat{display:block;font-weight:400;font-size:.95rem;white-space:pre-line;margin-top:.2rem}
+#gemini form{align-items:flex-end}
+#gemini form .o{margin-bottom:0}
 .phu .cham{display:inline-block;width:.6rem;height:.6rem;border-radius:3px;margin-right:.35rem}
 .nd{color:var(--mo);font-size:.93rem;white-space:pre-wrap;margin:.15rem 0 0}
 .xong .ten{text-decoration:line-through;font-weight:400;color:var(--mo)}
