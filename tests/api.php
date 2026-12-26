@@ -261,7 +261,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [11, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [12, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -430,6 +430,50 @@ $soHoi = (int) CSDL::mot('SELECT COUNT(*) n FROM co_van_hoi')['n'];
 CSDL::chay('DELETE FROM co_van_hoi');
 SaoLuu::khoiPhuc($tepCv);
 la('khôi phục cả câu hỏi và đề xuất', [$soHoi, 2], [(int) CSDL::mot('SELECT COUNT(*) n FROM co_van_hoi')['n'], (int) CSDL::mot('SELECT COUNT(*) n FROM de_xuat')['n']]);
+
+// Sổ nhật ký: mỗi ngày một trang, cố vấn viết hộ, không đè bài người dùng
+$so0 = goi('GET', "api/so/$homNay")['d'];
+la('trang trống, có dữ liệu để viết', ['', 0, true], [$so0['noi_dung'], $so0['phien_ban'], $so0['co_gi_viet']]);
+la('ngày không có gì thì không nhờ', [422, 422], [goi('POST', 'api/so/2031-03-03/nho', ['co_van' => 'ba_sau'])['ma'], goi('POST', "api/so/$homNay/nho", ['co_van' => 'claude'])['ma']]);
+goi('PUT', "api/tong-ket/ngay/$homNay", ['noi_dung' => 'Lời tổng kết để thử', 'phien_ban' => goi('GET', "api/tong-ket/ngay/$homNay")['d']['phien_ban']]);
+$nho = fn (string $ai, array $them = []): array => goi('POST', "api/so/$homNay/nho", ['co_van' => $ai, 'them_rieng_tu' => $them]);
+$guiSo = fn (): array => CSDL::mot('SELECT * FROM co_van_hoi WHERE vai = "nhat_ky" ORDER BY id DESC LIMIT 1');
+$nho('antigravity', [$rieng['id'], $g5['id']]);
+la('Anti không nhận mục riêng tư, dự án riêng tư hay tổng kết', [false, false, true], [str_contains(mb_strtolower($guiSo()['du_lieu_gui']), 'kín'), str_contains($guiSo()['du_lieu_gui'], 'Lời tổng kết'), str_contains($guiSo()['du_lieu_gui'], 'phần mở đầu')]);
+$nho('ba_sau');
+la('Ba Sáu: mục riêng tư phải tích mới gửi', [false, true], [str_contains($guiSo()['du_lieu_gui'], 'Khám kín'), str_contains($guiSo()['du_lieu_gui'], 'Lời tổng kết')]);
+$nho('ba_sau', [$rieng['id']]);
+la('bấm lại thì thay việc cũ', [true, 1], [str_contains($guiSo()['du_lieu_gui'], 'Khám kín'), (int) CSDL::mot('SELECT COUNT(*) n FROM co_van_hoi WHERE vai = "nhat_ky" AND co_van = "ba_sau" AND trang_thai = "cho"')['n']]);
+$viet = function (string $ai, string $bai) use ($tram, $khoaT): bool {
+    $v = $tram($khoaT, 'lay', ['co_san' => [$ai]])['d']['viec'];
+    return $tram($khoaT, 'tra', ['id' => $v['id'], 'ma' => $v['ma'], 'tra_loi' => $bai])['d']['nhan'];
+};
+$xemSo = fn (): array => goi('GET', "api/so/$homNay")['d'];
+$viet('ba_sau', "```\n# Hôm nay\n\n\n\nTôi viết **bài**.\n```");
+$s = $xemSo();
+la('bài vào sổ, bỏ dấu Markdown', ["Hôm nay\n\nTôi viết bài.", 'ba_sau', false, null], [$s['noi_dung'], $s['nguoi_viet'], $s['da_sua'], $s['nhap']]);
+$nho('ba_sau');
+$viet('ba_sau', 'Bài hai.');
+la('viết lại bài chưa sửa thì thay', 'Bài hai.', $xemSo()['noi_dung']);
+$viet('antigravity', 'Bài của Anti.');
+$s = $xemSo();
+la('bài cố vấn khác nằm riêng chờ chọn', ['Bài hai.', 'Bài của Anti.', 'antigravity'], [$s['noi_dung'], $s['nhap']['noi_dung'], $s['nhap']['cua']]);
+$s = goi('POST', "api/so/$homNay/nhap", ['dung' => true, 'phien_ban' => $s['phien_ban']])['d'];
+la('chọn bản mới', ['Bài của Anti.', 'antigravity', null], [$s['noi_dung'], $s['nguoi_viet'], $s['nhap']]);
+la('sửa tay, bản cũ bị từ chối', [200, 409], [goi('PUT', "api/so/$homNay", ['noi_dung' => 'Tôi đã sửa.', 'phien_ban' => $s['phien_ban']])['ma'], goi('PUT', "api/so/$homNay", ['noi_dung' => 'cũ', 'phien_ban' => $s['phien_ban']])['ma']]);
+$nho('antigravity');
+$viet('antigravity', 'Viết lại.');
+$s = $xemSo();
+la('viết lại không đè bài đã sửa tay', ['Tôi đã sửa.', true, 'Viết lại.'], [$s['noi_dung'], $s['da_sua'], $s['nhap']['noi_dung']]);
+$s = goi('POST', "api/so/$homNay/nhap", ['dung' => false, 'phien_ban' => $s['phien_ban']])['d'];
+la('giữ bài đang có', ['Tôi đã sửa.', null, [$homNay]], [$s['noi_dung'], $s['nhap'], array_column($s['muc_luc'], 'ngay')]);
+$nho('ba_sau');
+$viet('ba_sau', "``` \n```");
+la('bài rỗng là lỗi, trang giữ nguyên', ['loi', 'Tôi đã sửa.', null], [$xemSo()['viec']['ba_sau']['trang_thai'], $xemSo()['noi_dung'], $xemSo()['nhap']]);
+$tepSo = SaoLuu::taoBan('-so');
+CSDL::chay('DELETE FROM nhat_ky');
+SaoLuu::khoiPhuc($tepSo);
+la('sổ nằm trong bản sao lưu và bản xuất', ['Tôi đã sửa.', true], [$xemSo()['noi_dung'], str_contains(SaoLuu::html(), 'Tôi đã sửa.')]);
 
 // Trạm thật (Python) với cố vấn giả
 $h5 = $guiHoi(['co_van' => 'ba_sau']);

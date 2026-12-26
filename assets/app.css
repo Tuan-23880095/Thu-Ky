@@ -194,3 +194,18 @@ details.than>summary .phu{display:flex}
 a.ve{display:inline-flex;align-items:center;min-height:2.75rem;white-space:nowrap}
 @media (max-width:51.99rem){header.dau a.ve{margin-left:auto}}
 @media print{a.ve{display:none}}
+.nho-viet{display:grid;gap:.8rem 1.5rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
+.nho-viet p{margin:.3rem 0 0;font-size:.9rem}
+.so{display:grid;gap:2rem;margin-top:1rem}
+.so>div{display:grid;gap:1rem;align-content:start;min-width:0}
+.so p{margin:0}
+.trang-so{background:var(--mat);border:1px solid var(--ke);border-left:6px solid var(--tieu-de);border-radius:4px 12px 12px 4px;padding:1.5rem 1.25rem 2rem}
+.trang-so h2{font-size:1.35rem;line-height:2rem;margin-bottom:1rem}
+.trang-so textarea{display:block;border:0;border-radius:0;padding:0;resize:none;overflow:hidden;min-height:20rem;line-height:2rem;background:repeating-linear-gradient(transparent 0 calc(2rem - 1px),var(--ke) calc(2rem - 1px) 2rem);opacity:1}
+.bai{white-space:pre-wrap;line-height:1.8}
+.so nav ul{list-style:none;margin:.6rem 0 0;padding:0;max-height:32rem;overflow:auto}
+.so nav a{display:grid;padding:.6rem .7rem;border-left:3px solid transparent;text-decoration:none;color:inherit;border-top:1px solid var(--ke)}
+.so nav a[aria-current]{border-left-color:var(--lien-ket)}
+.so nav a span{color:var(--mo);font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:52rem){.so{grid-template-columns:minmax(0,1fr) 16rem;gap:3rem}.trang-so{padding:2rem 2.5rem 2.5rem}}
+@media print{.so nav,.so .hang,.so .mo,.nho-viet,.so details,.viec-so,.dau-ngay h1{display:none!important}.trang-so{border:0;padding:0}.trang-so textarea{background:none}}

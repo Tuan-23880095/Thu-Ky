@@ -49,6 +49,10 @@ Ba cố vấn (Claude, Antigravity, và Ba Sáu chạy bằng Ollama) chỉ đư
 - Cố vấn chỉ đề xuất. Mỗi thay đổi phải bấm Đồng ý, và hoàn tác được.
 - `app/tram-co-van.py` là trạm chạy trên máy nhà: tải ở Cài đặt, tự hỏi trang có việc không, gọi cố vấn rồi nộp trả lời. Máy nhà không mở cổng nào. Tắt máy thì câu hỏi nằm chờ.
 
+## Sổ nhật ký
+
+Mỗi ngày một trang (`#/so`, `app/NhatKy.php`), tự viết hoặc bấm nút nhờ Ba Sáu hay Antigravity viết qua trạm máy nhà. Lời nhắc chỉ gồm ghi chép, lịch, việc đã xong và thư của ngày đó. Antigravity không nhận mục riêng tư, thư đã gửi hay phần tự tổng kết. Viết lại không đè bài đã sửa tay hoặc bài của cố vấn khác: bản mới nằm riêng chờ chọn.
+
 ## Triển khai
 
 Cần PHP 8.3 (pdo_mysql, pdo_sqlite, mbstring, intl, zlib) và MySQL hoặc MariaDB.

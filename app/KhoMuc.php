@@ -152,6 +152,12 @@ final class KhoMuc
         ];
     }
 
+    /** Việc và lịch được đánh dấu xong trong ngày, dù hạn là ngày nào. */
+    public static function xongTrong(string $ngay): array
+    {
+        return array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE l.dang <> "ghi_chu" AND m.trang_thai = "xong" AND m.xong_luc >= ? AND m.xong_luc < ? + INTERVAL 1 DAY AND m.xoa_luc IS NULL ORDER BY m.xong_luc, m.id LIMIT 200', [$ngay, $ngay]));
+    }
+
     /** Thời hạn còn mở đã trễ hoặc tới trong 14 ngày. */
     public static function hanToi(): array
     {
