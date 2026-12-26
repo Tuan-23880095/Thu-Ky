@@ -161,6 +161,8 @@
   }
   const taiLai = () => { if (lamMoi) lamMoi(); };
 
+  const NGUON = { hop_viec: 'Hộp việc', hop_viec_da: 'Hộp việc', google: 'Google Calendar' };
+
   function dongMuc(m, { luc = '', ngoai = false, xemLai = false, doi = false } = {}) {
     const quaHan = m.dang === 'han' && m.trang_thai === 'mo' ? cachNgay(homNay(), m.han) : null;
     const tichDuoc = m.dang !== 'ghi_chu';
@@ -173,6 +175,7 @@
           h('span', {}, h('span.cham', { mau: loaiCua(m.loai).mau }), m.loai_ten),
           ngoai && h('span', { className: quaHan !== null && quaHan < 0 ? 'gap' : quaHan !== null && quaHan <= 3 ? 'sap' : '' },
             quaHan !== null && quaHan < 0 ? `quá hạn ${-quaHan} ngày` : moTaLuc(m, m.dang)),
+          NGUON[m.nguon] && h('span', {}, 'từ ' + NGUON[m.nguon]),
           m.du_an_ten && h('a', { href: '#/du-an/' + m.du_an_id }, m.du_an_ten),
           m.nhan.map((n) => h('span', {}, '#' + n)),
           m.rieng_tu && h('span', {}, 'Riêng tư'),
@@ -314,11 +317,16 @@
           const t = m.dang === 'han' ? m.han : m.bat_dau;
           return m.dang === 'han' && m.ca_ngay ? 'Hạn' : m.ca_ngay || t.slice(0, 10) !== ngay ? 'Cả ngày' : gio(t);
         };
+        // Dự án và kế hoạch kéo dài nhiều ngày xếp riêng, để việc của đúng ngày này không bị chìm.
+        const dai = d.trong_ngay.filter((m) => m.dang === 'khoang' || m.loai === 'ke_hoach');
+        const trong = d.trong_ngay.filter((m) => !dai.includes(m));
+        const moDai = ds.querySelector('details.dai')?.open;
         ds.replaceChildren(
           h('div', {},
-            khoi('Trong ngày', d.trong_ngay, (m) => dongMuc(m, { luc: lucTrongNgay(m), ngoai: m.dang === 'khoang' }),
+            khoi('Trong ngày', trong, (m) => dongMuc(m, { luc: lucTrongNgay(m), ngoai: m.dang === 'khoang' }),
               laHomNay ? 'Chưa có gì. Gõ một dòng ở ô trên, ví dụ: họp khoa 14h30 ngày mai.' : 'Ngày này chưa có ghi chép.'),
-            khoi('Đã ghi cho ngày khác', d.ghi_cho_ngay_khac, (m) => dongMuc(m, { luc: gio(m.luc), ngoai: true }))),
+            khoi('Đã ghi cho ngày khác', d.ghi_cho_ngay_khac, (m) => dongMuc(m, { luc: gio(m.luc), ngoai: true })),
+            dai.length > 0 && h('details.dai', { open: moDai ?? dai.length <= 3 }, h('summary', {}, `Đang chạy (${dai.length})`), h('ul.ds', {}, dai.map((m) => dongMuc(m, { luc: m.dang === 'khoang' ? 'Dự án' : 'Tuần', ngoai: true }))))),
           h('div', {},
             d.can_xem_lai.length ? h('section.khay', {}, h('h2', {}, `Cần xem lại (${d.can_xem_lai.length})`), h('ul.ds', {}, d.can_xem_lai.map((m) => dongMuc(m, { xemLai: true })))) : null,
             khoi('Hạn sắp tới', d.han_toi, (m) => dongMuc(m, { luc: m.han.slice(8, 10) + '/' + m.han.slice(5, 7), ngoai: true, doi: true }), 'Không có hạn nào trong 14 ngày tới.')));
@@ -542,7 +550,8 @@
     h('label', {}, h('input', { type: 'checkbox', checked: !lichNho.tat.has(':hop-viec'), onchange: (e) => {
       if (e.target.checked) lichNho.tat.delete(':hop-viec'); else lichNho.tat.add(':hop-viec');
       lich.refetchEvents();
-    } }), h('span.cham.vien'), 'Hộp việc'));
+    } }), h('span.cham.vien'), 'Hộp việc'),
+    h('label', {}, h('input', { type: 'checkbox', checked: lichNho.thanhDai, onchange: (e) => { lichNho.thanhDai = e.target.checked; lich.refetchEvents(); } }), 'Thanh dài hơn một tuần'));
     khung('lich', loc, cho);
     const suKien = (m) => {
       const laHan = m.dang === 'han';
@@ -561,6 +570,10 @@
         classNames: lop, durationEditable: !laHan, extendedProps: { m },
       };
     };
+    // Dự án, kế hoạch dài hơn một tuần phủ kín lịch tháng và che mất việc trong ngày, nên mặc định chỉ hiện ngày đầu và ngày cuối.
+    const laDai = (m) => (m.dang === 'khoang' || m.loai === 'ke_hoach') && m.ca_ngay && m.ket_thuc && cachNgay(m.bat_dau, m.ket_thuc) >= 7;
+    const haiDau = (m, tu, den) => [['bat_dau', 'Bắt đầu: '], ['ket_thuc', 'Kết thúc: ']].filter(([k]) => doc(m[k]) >= tu && doc(m[k]) < den)
+      .map(([k, chu]) => ({ ...suKien(m), id: `${m.id}-${k}`, title: chu + m.tieu_de, start: m[k].slice(0, 10), end: congNgay(m[k], 1), editable: false, startEditable: false, durationEditable: false }));
     const doiNgay = async ({ event, revert }) => {
       const m = event.extendedProps.m;
       const s = (d) => `${chuoiNgay(d)} ${hai(d.getHours())}:${hai(d.getMinutes())}`;
@@ -589,7 +602,7 @@
       eventSources: [{ events: async ({ start, end }) => {
         try {
           const ds = await goi('GET', `lich?tu=${chuoiNgay(start)}&den=${chuoiNgay(end)}`);
-          return ds.filter((m) => !lichNho.tat.has(m.loai)).map(suKien);
+          return ds.filter((m) => !lichNho.tat.has(m.loai)).flatMap((m) => (laDai(m) && !lichNho.thanhDai ? haiDau(m, start, end) : [suKien(m)]));
         } catch (e) { baoLoi(e); return []; }
       } }, { events: async ({ start, end }) => {
         // Lớp chỉ đọc từ Hộp việc. Không đọc được thì lịch riêng vẫn chạy.
@@ -661,6 +674,7 @@
     const khungLoai = h('div.the');
     const rac = h('div');
     const khungGoogle = h('div.the');
+    const khungHopViec = h('div.the');
     const khungTram = h('div.the', { id: 'tram' });
     const capNhatLoai = async (cach, duong, d) => { try { loai = await goi(cach, duong, d); veLoai(); return true; } catch (e) { baoLoi(e); veLoai(); return false; } };
     const veLoai = () => {
@@ -682,7 +696,7 @@
     khung('cai-dat', h('h1', {}, 'Cài đặt'), khungLoai,
       h('div.the', {}, h('h2', {}, 'Tải dữ liệu về'), h('p', {}, 'JSON chứa đầy đủ và khôi phục lại được. HTML để đọc và in.'),
         h('div.hang', {}, h('a', { href: GOC + 'api/xuat?dang=json', download: '' }, 'Tải JSON'), h('a', { href: GOC + 'api/xuat?dang=html', download: '' }, 'Tải HTML'))),
-      khungGoogle, khungTram,
+      khungHopViec, khungGoogle, khungTram,
       h('div.the', {}, h('h2', {}, 'Thùng rác'), h('p', {}, 'Mục đã xoá được giữ 30 ngày.'), rac),
       h('form.the', { onsubmit: async (e) => {
         e.preventDefault(); loiMk.textContent = '';
@@ -695,6 +709,7 @@
         if (luot !== doiManHinh) return;
         loai = l; veLoai();
         if (!khungGoogle.querySelector('textarea')) goi('GET', 'google').then((d) => veGoogle(khungGoogle, d), baoLoi);
+        goi('GET', 'dien-hop-viec').then((d) => veHopViec(khungHopViec, d), baoLoi);
         if (!khungTram.querySelector('ol')) goi('GET', 'co-van/tram').then((d) => veTram(khungTram, d), baoLoi);
         rac.replaceChildren(ds.length ? h('ul.ds', {}, ds.map((m) => h('li', {}, h('span.luc', {}, m.xoa_luc.slice(8, 10) + '/' + m.xoa_luc.slice(5, 7)), h('span.than', {}, m.tieu_de),
           h('button', { onclick: () => goi('POST', `muc/${m.id}/khoi-phuc`).then(() => { thongBao('Đã khôi phục'); taiLai(); }, baoLoi) }, 'Khôi phục')))) : h('p.trong', {}, 'Thùng rác trống.'));
@@ -703,7 +718,32 @@
     lamMoi();
   }
 
+  // ---- Điền từ Hộp việc ----
+
+  function veHopViec(khung, d) {
+    const lam = (duong, chu) => async (e) => {
+      e.target.disabled = true;
+      try { const k = await goi('POST', duong); veHopViec(khung, k); thongBao(chu(k)); } catch (e2) { baoLoi(e2); e.target.disabled = false; }
+    };
+    khung.replaceChildren(h('h2', {}, 'Điền lịch từ Hộp việc và OPPM'),
+      h('p', {}, d.lan_cuoi ? `${d.so_muc} mục, điền lần cuối ${gio(d.lan_cuoi)} ${ngayNgan(d.lan_cuoi)}. Mỗi đêm trang tự cập nhật.` : 'Việc còn mở, dự án có hạn và các dòng OPPM được chép thành mục sửa được trên lịch.'),
+      h('p.mo', {}, 'Phần đã sửa hoặc xoá ở đây được giữ nguyên khi điền lại. Hộp việc và OPPM không bị thay đổi.'),
+      h('div.hang', {}, h('button', { className: d.lan_cuoi ? '' : 'chinh', onclick: lam('dien-hop-viec', (k) => `Đã thêm ${k.them}, cập nhật ${k.sua}, bỏ ${k.bo} mục`) }, d.lan_cuoi ? 'Cập nhật ngay' : 'Điền vào lịch'),
+        d.lan_cuoi && h('button.nguy', { onclick: lam('dien-hop-viec/go', (k) => `Đã gỡ ${k.bo} mục chưa sửa`) }, 'Gỡ các mục chưa sửa')));
+  }
+
   // ---- Google Calendar ----
+
+  function veLichGoogle(l) {
+    if (!l.ds.length) return h('p.mo', {}, 'Muốn chép sự kiện từ lịch Google vào đây: bấm Tạo lại tập lệnh, rồi dán đè lên tập lệnh cũ trong script.google.com.');
+    const o = l.ds.map((x) => h('label.tich', {}, h('input', { type: 'checkbox', value: x.id, checked: l.chon.includes(x.id) }), x.ten));
+    return h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await goi('POST', 'google/lich', { chon: o.map((x) => x.firstChild).filter((i) => i.checked).map((i) => i.value) }); thongBao('Đã lưu. Google sẽ gửi sự kiện trong khoảng 10 phút.'); } catch (e2) { baoLoi(e2); }
+    } }, h('h3', {}, 'Chép từ Google vào Thu Ký'),
+    h('p.mo', {}, 'Chỉ sự kiện của lịch được tích mới được chép, từ 30 ngày trước tới 180 ngày sau. Sửa ở đây không đổi lịch gốc.' + (l.lan_cuoi ? ` Nhận lần cuối ${gio(l.lan_cuoi)} ${ngayNgan(l.lan_cuoi)}.` : '')),
+    o, h('button', { type: 'submit' }, 'Lưu lịch đã chọn'));
+  }
 
   function veGoogle(khung, d) {
     const lam = (duong, than, chu) => async () => {
@@ -721,7 +761,7 @@
       const o = h('textarea', { rows: 6, readOnly: true, value: d.tap_lenh, ariaLabel: 'Tập lệnh', className: 'ma' });
       khung.append(h('ol', {},
         h('li', {}, 'Bấm Sao chép.'),
-        h('li', {}, 'Mở ', h('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' bằng đúng tài khoản Google muốn nhận lời nhắc, xoá hết chữ có sẵn, dán vào rồi lưu.'),
+        h('li', {}, 'Lần đầu: mở ', h('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener' }, 'dự án mới'), ' bằng đúng tài khoản Google muốn nhận lời nhắc. Đã nối trước đó: mở lại đúng dự án cũ ở ', h('a', { href: 'https://script.google.com/home', target: '_blank', rel: 'noopener' }, 'script.google.com'), '. Xoá hết chữ có sẵn, dán vào rồi lưu.'),
         h('li', {}, 'Chọn hàm caiDat ở thanh trên cùng, bấm Chạy.'),
         h('li', {}, 'Google hỏi quyền thì chọn tài khoản. Nếu thấy cảnh báo ứng dụng chưa xác minh, chọn Nâng cao rồi đi tiếp: đây là tập lệnh của chính tài khoản này.')),
       o,
@@ -731,13 +771,14 @@
       } }, 'Sao chép'), h('button', { onclick: lam('google/nhac', () => d.nhac) }, 'Đã làm xong')));
       return;
     }
-    khung.append(
+    khung.append(...[
       h('form', { className: 'hang', onsubmit: (e) => { e.preventDefault(); lam('google/nhac', () => ({
         phut_truoc: Number(phut.value), ngay_truoc: ngay.value.split(/[^0-9]+/).filter(Boolean).map(Number), gio_nhac: gioNhac.value }), 'Đã lưu cách nhắc')(); } },
       h('label.o', {}, 'Việc có giờ: nhắc trước (phút)', phut), h('label.o', {}, 'Thời hạn: nhắc trước (ngày)', ngay), h('label.o', {}, 'Nhắc hạn vào lúc', gioNhac), h('button', { type: 'submit' }, 'Lưu cách nhắc')),
+      d.da_tao && veLichGoogle(d.lich),
       h('p.mo', {}, 'Mục riêng tư chỉ hiện là "Việc riêng". Sửa trên Google Calendar không đổi được nhật ký.'),
       h('div.hang', {}, h('button', { className: d.da_tao ? '' : 'chinh', onclick: lam('google/tao') }, d.da_tao ? 'Tạo lại tập lệnh' : 'Tạo tập lệnh nối'),
-        d.da_tao && h('button.nguy', { onclick: lam('google/ngat', null, 'Đã ngắt. Lịch Thu Ký trên Google vẫn còn, xoá trong Google Calendar nếu muốn.') }, 'Ngắt')));
+        d.da_tao && h('button.nguy', { onclick: lam('google/ngat', null, 'Đã ngắt. Lịch Thu Ký trên Google vẫn còn, xoá trong Google Calendar nếu muốn.') }, 'Ngắt'))].filter(Boolean));
   }
 
   // ---- Cố vấn ----

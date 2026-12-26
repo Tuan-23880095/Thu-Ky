@@ -19,7 +19,7 @@ final class NhacGoogle
     public static function trangThai(): array
     {
         $k = CSDL::mot('SELECT tao_luc, lan_cuoi FROM khoa_ngoai WHERE ten = ?', [self::TEN]);
-        return ['da_tao' => $k !== null, 'tao_luc' => $k['tao_luc'] ?? null, 'lan_cuoi' => $k['lan_cuoi'] ?? null, 'nhac' => self::cachNhac()];
+        return ['da_tao' => $k !== null, 'tao_luc' => $k['tao_luc'] ?? null, 'lan_cuoi' => $k['lan_cuoi'] ?? null, 'nhac' => self::cachNhac(), 'lich' => DienSan::lichGoogle()];
     }
 
     /** Tạo khoá mới (khoá cũ mất hiệu lực) và trả về tập lệnh đã điền sẵn khoá. Khoá chỉ hiện một lần. */
@@ -65,31 +65,41 @@ final class NhacGoogle
         return self::trangThai();
     }
 
-    /** Dành cho tập lệnh: kiểm khoá rồi trả danh sách sự kiện. */
-    public static function muc(string $khoa): array
+    public static function kiemKhoa(string $khoa): void
     {
         $co = CSDL::mot('SELECT ma_bam FROM khoa_ngoai WHERE ten = ?', [self::TEN]);
         if ($co === null || !hash_equals($co['ma_bam'], hash('sha256', $khoa))) {
             throw new LoiYeuCau('Khoá không đúng hoặc đã bị thu hồi.', 401);
         }
         CSDL::chay('UPDATE khoa_ngoai SET lan_cuoi = NOW() WHERE ten = ?', [self::TEN]);
+    }
 
+    /** Dành cho tập lệnh: kiểm khoá rồi trả danh sách sự kiện. */
+    public static function muc(string $khoa): array
+    {
+        self::kiemKhoa($khoa);
         $tu = date('Y-m-d', strtotime('-30 days'));
         $den = date('Y-m-d', strtotime('+400 days'));
         $nhac = self::cachNhac();
         $trang = rtrim((string) CauHinh::lay('nguon'), '/') . CauHinh::goc();
         $ds = [];
         foreach (KhoMuc::lich($tu, $den) as $m) {
-            if ($m['trang_thai'] !== 'huy') {
+            // Sự kiện chép từ Google không gửi ngược lại; thanh kế hoạch nhiều tuần chỉ xem trong Thu Ký, mốc của nó vẫn được nhắc.
+            if ($m['trang_thai'] !== 'huy' && $m['nguon'] !== 'google' && $m['loai'] !== 'ke_hoach') {
                 $ds[] = self::suKien($m, $nhac, $trang);
             }
         }
-        return ['kieu' => 'thu-ky-lich', 'tu' => $tu, 'den' => $den, 'bam' => md5(json_encode($ds, JSON_THROW_ON_ERROR)), 'su_kien' => $ds];
+        return ['kieu' => 'thu-ky-lich', 'tu' => $tu, 'den' => $den, 'bam' => md5(json_encode($ds, JSON_THROW_ON_ERROR)), 'su_kien' => $ds, 'lich_chep' => DienSan::lichGoogle()['chon']];
     }
 
     private static function suKien(array $m, array $nhac, string $trang): array
     {
         $laHan = $m['dang'] === 'han';
+        $ketThuc = $m['dang'] === 'khoang' && strtotime($m['ket_thuc']) - strtotime($m['bat_dau']) >= 7 * 86400;
+        if ($ketThuc) {
+            // Dự án dài phủ kín lịch Google, nên chỉ đưa sang ngày kết thúc và nhắc như một thời hạn.
+            $m['bat_dau'] = $m['ket_thuc'];
+        }
         $dau = $laHan ? $m['han'] : $m['bat_dau'];
         $cuoi = $laHan ? $m['han'] : ($m['ket_thuc'] ?? $m['bat_dau']);
         $caNgay = $m['ca_ngay'];
@@ -108,11 +118,11 @@ final class NhacGoogle
         $ten = $m['rieng_tu'] ? 'Việc riêng' : $m['tieu_de'];
         $s = [
             'ma' => 'muc-' . $m['id'],
-            'tieu_de' => ($m['trang_thai'] === 'xong' ? '✓ ' : '') . ($laHan ? 'Hạn: ' : '') . $ten,
+            'tieu_de' => ($m['trang_thai'] === 'xong' ? '✓ ' : '') . ($laHan ? 'Hạn: ' : ($ketThuc ? 'Kết thúc: ' : '')) . $ten,
             'mo_ta' => ($m['rieng_tu'] ? '' : $m['loai_ten'] . ($m['du_an_ten'] !== null && !$m['du_an_rieng_tu'] ? ', dự án ' . $m['du_an_ten'] : '') . "\n")
                 . 'Tạo từ Thu Ký. Sửa ở ' . $trang . '#/ngay/' . substr((string) ($m['han'] ?? $m['bat_dau']), 0, 10) . ' ; sửa ở đây sẽ bị ghi đè.',
             'ca_ngay' => $caNgay, 'bat_dau' => $dau, 'ket_thuc' => $cuoi,
-            'nhac' => $m['trang_thai'] === 'xong' ? [] : self::loiNhac($m, $nhac),
+            'nhac' => $m['trang_thai'] === 'xong' ? [] : self::loiNhac(($ketThuc ? ['dang' => 'han'] : []) + $m, $nhac),
         ];
         return $s + ['bam' => md5(json_encode($s, JSON_THROW_ON_ERROR))];
     }

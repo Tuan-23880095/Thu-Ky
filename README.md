@@ -24,13 +24,14 @@ Thêm `#nhãn` để gắn nhãn, `@tên-dự-án` để gắn vào dự án, `!
 
 ## Nhắc việc qua Google Calendar
 
-Trong Cài đặt, bấm "Tạo tập lệnh nối" rồi dán vào script.google.com theo hướng dẫn trên trang. Tập lệnh (`app/google-calendar.gs`) chạy trong chính tài khoản Google đó, mỗi 10 phút lấy các mục có ngày giờ và ghi vào một lịch riêng tên Thu Ký kèm lời nhắc. Đồng bộ một chiều; trang không giữ quyền nào của tài khoản Google. Mục riêng tư chỉ hiện là "Việc riêng".
+Trong Cài đặt, bấm "Tạo tập lệnh nối" rồi dán vào script.google.com theo hướng dẫn trên trang. Tập lệnh (`app/google-calendar.gs`) chạy trong chính tài khoản Google đó, mỗi 10 phút lấy các mục có ngày giờ và ghi vào một lịch riêng tên Thu Ký kèm lời nhắc. Chiều ngược lại, tập lệnh chép sự kiện của những lịch được tích trong Cài đặt vào Thu Ký; không lịch nào được chép nếu chưa tích. Mỗi chiều chỉ ghi vào phần của mình; trang không giữ quyền nào của tài khoản Google. Mục riêng tư chỉ hiện là "Việc riêng".
 
 ## Dự án, tổng kết và Hộp việc
 
 - Trang Dự án liệt kê từng khoảng thời gian, phần thời gian đã qua và các mục đã gắn.
 - Cuối mỗi ngày và mỗi tuần có ô tổng kết. "Soạn nháp từ ghi chép" gom các mục trong kỳ theo luật viết sẵn, không gọi AI. Trang tuần còn nêu việc quá hạn, ngày làm việc chưa ghi và dự án 14 ngày không có ghi chép.
-- Lịch hiện thêm việc và dự án có hạn của Hộp việc, viền đứt nét. Trang mở tệp SQLite của Hộp việc ở chế độ chỉ đọc (`hop_viec` trong cấu hình), không sao chép và không sửa gì bên đó.
+- Lịch hiện thêm việc và dự án có hạn của Hộp việc, viền đứt nét. Trang mở tệp SQLite của Hộp việc ở chế độ chỉ đọc (`hop_viec` trong cấu hình), không sửa gì bên đó.
+- "Điền vào lịch" trong Cài đặt chép việc còn mở, dự án có hạn và các dòng OPPM thành mục sửa được (`app/DienSan.php`), rồi tự cập nhật mỗi đêm. Bảng `nguon_muc` nhớ nguồn của từng mục: điền lại không trùng, chỗ đã sửa giữ nguyên, mục đã xoá không quay lại.
 
 ## Cố vấn
 

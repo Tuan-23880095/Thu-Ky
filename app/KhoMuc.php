@@ -9,6 +9,7 @@ use DateTimeImmutable;
 final class KhoMuc
 {
     private const CHON = 'SELECT m.*, g.ngay, g.luc, g.noi_dung, l.dang, l.ten AS loai_ten, d.tieu_de AS du_an_ten, d.rieng_tu AS du_an_rieng_tu,
+            (SELECT MIN(nm.nguon) FROM nguon_muc nm WHERE nm.muc_id = m.id) AS nguon,
             (SELECT GROUP_CONCAT(n.ten ORDER BY n.ten SEPARATOR "\n") FROM muc_nhan mn JOIN nhan n ON n.id = mn.nhan_id WHERE mn.muc_id = m.id) AS nhan
         FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
         LEFT JOIN muc d ON d.id = m.du_an_id AND d.xoa_luc IS NULL';
@@ -110,6 +111,18 @@ final class KhoMuc
 
     // ---- Đọc ----
 
+    /** Thêm một mục điền sẵn từ nơi khác. Ngày ghi là ngày của chính mục đó. */
+    public static function themSan(array $m, string $ghiChu): int
+    {
+        $ngay = substr((string) ($m['han'] ?? $m['bat_dau']), 0, 10);
+        $cuoi = $m['han'] ?? $m['ket_thuc'] ?? $m['bat_dau'];
+        CSDL::chay('INSERT INTO ghi_chep (ngay, luc, noi_dung) VALUES (?, NOW(), ?)', [$ngay, $m['tieu_de'] . ($ghiChu === '' ? '' : "\n" . $ghiChu)]);
+        CSDL::chay('INSERT INTO muc (ghi_chep_id, loai, tieu_de, bat_dau, ket_thuc, han, ca_ngay, trang_thai, du_an_id, xong_luc) VALUES (LAST_INSERT_ID(),?,?,?,?,?,?,?,?,?)',
+            [$m['loai'], $m['tieu_de'], $m['bat_dau'], $m['ket_thuc'], $m['han'], $m['ca_ngay'], $m['trang_thai'], $m['du_an_id'],
+                $m['trang_thai'] === 'xong' ? min($cuoi, date('Y-m-d H:i:s')) : null]);
+        return (int) CSDL::ketNoi()->lastInsertId();
+    }
+
     public static function mot(int $id, bool $caDaXoa = false): array
     {
         $m = CSDL::mot(self::CHON . ' WHERE m.id = ?' . ($caDaXoa ? '' : ' AND m.xoa_luc IS NULL'), [$id]);
@@ -199,7 +212,7 @@ final class KhoMuc
     public static function duAn(): array
     {
         $dem = [];
-        foreach (CSDL::tatCa('SELECT m.du_an_id, COUNT(*) AS so, SUM(l.dang <> "ghi_chu" AND m.trang_thai = "mo") AS con_mo, MAX(g.ngay) AS cuoi
+        foreach (CSDL::tatCa('SELECT m.du_an_id, COUNT(*) AS so, SUM(l.dang <> "ghi_chu" AND m.trang_thai = "mo") AS con_mo, MAX(IF(EXISTS (SELECT 1 FROM nguon_muc n WHERE n.muc_id = m.id), NULL, g.ngay)) AS cuoi
             FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
             WHERE m.du_an_id IS NOT NULL AND m.xoa_luc IS NULL GROUP BY m.du_an_id') as $d) {
             $dem[$d['du_an_id']] = $d;

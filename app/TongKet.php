@@ -59,7 +59,7 @@ final class TongKet
                 WHERE m.xoa_luc IS NULL AND ' . $dk . ' ORDER BY COALESCE(m.xong_luc, m.bat_dau, m.han, g.luc), m.id LIMIT 200', $ts));
         $homNay = date('Y-m-d');
         $coGhi = array_column(CSDL::tatCa('SELECT DISTINCT g.ngay FROM ghi_chep g JOIN muc m ON m.ghi_chep_id = g.id
-            WHERE m.xoa_luc IS NULL AND g.ngay BETWEEN ? AND ?', [$tu, $den]), 'ngay');
+            WHERE m.xoa_luc IS NULL AND g.ngay BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM nguon_muc n WHERE n.muc_id = m.id)', [$tu, $den]), 'ngay');
         // Chỉ nhắc ghi bù từ ngày bắt đầu dùng, không nhắc cả những ngày trước đó.
         $dauTien = (string) (CSDL::mot('SELECT DATE(MIN(luc)) AS d FROM ghi_chep')['d'] ?? '9999-12-31');
         $trong = [];
@@ -73,7 +73,7 @@ final class TongKet
         return [
             'da_lam' => $ten('((l.dang = "ghi_chu" AND m.loai NOT IN ("y_tuong", "quyet_dinh") AND g.ngay >= ? AND g.ngay < ?)
                 OR (l.dang <> "ghi_chu" AND m.trang_thai = "xong" AND m.xong_luc >= ? AND m.xong_luc < ?))', [$tu, $sau, $tu, $sau]),
-            'su_kien' => $ten('l.dang = "moc" AND m.trang_thai = "mo" AND m.bat_dau < ? AND COALESCE(m.ket_thuc, m.bat_dau) >= ?', [$sau, $tu]),
+            'su_kien' => $ten('l.dang = "moc" AND m.loai <> "ke_hoach" AND m.trang_thai = "mo" AND m.bat_dau < ? AND COALESCE(m.ket_thuc, m.bat_dau) >= ?', [$sau, $tu]),
             'quyet_dinh' => $ten('m.loai = "quyet_dinh" AND g.ngay >= ? AND g.ngay < ?', [$tu, $sau]),
             'y_tuong' => $ten('m.loai = "y_tuong" AND g.ngay >= ? AND g.ngay < ?', [$tu, $sau]),
             // Hạn đã đến trong kỳ (hoặc trước đó) mà chưa xong.

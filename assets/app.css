@@ -174,3 +174,6 @@ code{font-family:inherit;font-weight:600}
 label.chon input,label.tich input{flex:none;width:1.25rem;height:1.25rem;min-height:0;margin:0}
 label.chon{white-space:nowrap}
 ul.hoi{margin-top:.8rem}
+details.dai{margin-top:1.5rem}
+details.dai summary{font-weight:600}
+.the h3{margin:1rem 0 .3rem;font-size:1rem}

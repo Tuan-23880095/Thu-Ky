@@ -17,6 +17,10 @@ final class Api
                     default => throw new LoiYeuCau('Không có địa chỉ này.', 404),
                 });
             }
+            if ($duong === 'google/su-kien' && $cach === 'POST') {
+                NhacGoogle::kiemKhoa((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''));
+                self::tra(DienSan::tuGoogle(self::than(3000000)));
+            }
             if ($cach !== 'GET') {
                 self::kiemNguon();
             }
@@ -94,6 +98,15 @@ final class Api
                 return NhacGoogle::tao();
             case 'POST google/ngat':
                 return NhacGoogle::ngat();
+            case 'POST google/lich':
+                DienSan::chonLichGoogle($d);
+                return NhacGoogle::trangThai();
+            case 'GET dien-hop-viec':
+                return DienSan::trangThaiHopViec();
+            case 'POST dien-hop-viec':
+                return DienSan::tuHopViec();
+            case 'POST dien-hop-viec/go':
+                return DienSan::goHopViec();
             case 'POST google/nhac':
                 return NhacGoogle::datCachNhac($d);
         }
@@ -177,10 +190,10 @@ final class Api
         }
     }
 
-    private static function than(): array
+    private static function than(int $toiDa = 200000): array
     {
-        $tho = (string) file_get_contents('php://input', false, null, 0, 200001);
-        if (strlen($tho) > 200000) {
+        $tho = (string) file_get_contents('php://input', false, null, 0, $toiDa + 1);
+        if (strlen($tho) > $toiDa) {
             throw new LoiYeuCau('Yêu cầu quá lớn.', 413);
         }
         $d = $tho === '' ? [] : json_decode($tho, true);
