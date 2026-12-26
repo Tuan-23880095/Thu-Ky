@@ -220,7 +220,12 @@ final class Gemini
         $c = self::yeuCau(trim((string) @file_get_contents(self::tepKhoa())), ':generateContent', $than);
         [$loi, $doc, $vao, $ra] = self::boc($c, (string) curl_exec($c));
         self::congDung(0, $vao, $ra);
-        return ['loi' => $loi ?? ($doc === null ? 'Gemini trả lời không đúng dạng.' : null), 'doc' => $doc];
+        $ma = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        return ['loi' => $loi ?? match (true) {
+            $ma !== 200 => "Gemini không nhận yêu cầu này, mã lỗi $ma.",
+            $doc === null => 'Gemini trả lời không đúng dạng.',
+            default => null,
+        }, 'doc' => $doc];
     }
 
     private static function yeuCau(#[\SensitiveParameter] string $khoa, string $lenh, ?array $than): \CurlHandle

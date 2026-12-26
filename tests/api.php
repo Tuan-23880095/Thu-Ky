@@ -49,6 +49,8 @@ $ngay = fn (int $n): string => date('Y-m-d', strtotime("$n days"));
 $vn = fn (int $n): string => date('d/m/Y', strtotime("+$n days"));
 $m = fn (array $x): array => $x + ['gio' => null, 'den_ngay' => null, 'den_gio' => null];
 if (str_contains($chu, 'GHI CHÚ:')) {
+    // Google thật từ chối mẫu có mảng dài.
+    if (preg_match('/"maxItems":\d\d/', json_encode($b))) { http_response_code(400); exit('{"error":{"code":400}}'); }
     $x = fn (array $a): array => $a + ['ngay' => null, 'gio' => null, 'den_ngay' => null, 'den_gio' => null, 'du_an' => null, 'quan_trong' => false, 'chua_chac' => ''];
     $tl = str_contains($chu, 'trả lời hỏng') ? 'hỏng' : ['muc' => [
         $x(['cau' => 'Làm dự án Bể nước từ mai đến cuối tháng sau', 'tieu_de' => 'Bể nước', 'loai' => 'du_an', 'ngay' => $ngay(1), 'den_ngay' => $ngay(40)]),

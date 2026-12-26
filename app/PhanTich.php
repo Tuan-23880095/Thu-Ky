@@ -72,6 +72,10 @@ final class PhanTich
     private static function than(string $doan, string $ngay, array $loai, array $duAn): array
     {
         $thu = fn (string $n): string => ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][(int) date('w', strtotime($n))] . " $n";
+        // Mô hình hay tính sai "thứ Sáu tuần sau", nhất là vào Chủ nhật, nên đưa sẵn lịch bốn tuần.
+        $thuHai = strtotime('monday this week');
+        $lich = implode("\n", array_map(fn (int $t, string $ten): string => "$ten: " . implode(', ', array_map(fn (int $i): string => $thu(date('Y-m-d', strtotime('+' . ($t * 7 + $i) . ' days', $thuHai))), range(0, 6))),
+            range(0, 3), ['Tuần này', 'Tuần sau', 'Tuần sau nữa', 'Ba tuần nữa']));
         $dang = ['moc' => 'diễn ra vào ngày giờ cụ thể', 'han' => 'phải xong trước một ngày', 'khoang' => 'kéo dài từ ngày đến ngày', 'ghi_chu' => 'ghi vào nhật ký, không có lịch'];
         $chu = ['type' => 'string'];
         $chuHoacKhong = ['type' => ['string', 'null']];
@@ -82,18 +86,18 @@ final class PhanTich
                 - Mỗi việc, sự kiện, thời hạn, dự án hay ý riêng là một mục. Chi tiết của cùng một việc thì gộp vào một mục. Không bỏ sót ý nào.
                 - cau: chép nguyên văn phần ghi chú của mục đó, không sửa chữ nào.
                 - tieu_de: ngắn gọn, bỏ ngày giờ.
-                - loai: mã loại trong danh sách. Việc đã làm xong thì chọn loại ghi việc đã làm. Việc phải làm có hạn chót thì chọn loại thời hạn. Dự án chỉ dùng cho việc lớn kéo dài nhiều ngày.
+                - loai: mã loại trong danh sách. Việc đã làm xong thì chọn loại ghi việc đã làm. Việc phải làm thì chọn loại thời hạn, kể cả khi chưa nói ngày. Dự án chỉ dùng cho việc lớn kéo dài nhiều ngày.
                 - ngay, den_ngay dạng YYYY-MM-DD; gio, den_gio dạng HH:MM. Với thời hạn, ngay là ngày hạn. Với loại kéo dài, ngay là ngày đầu và den_ngay là ngày cuối. Không nói thì để null, không đoán.
-                - Ngày tương đối tính từ hôm nay. Tuần bắt đầu từ Thứ Hai. Ngày Việt Nam viết ngày trước, tháng sau. Ngày thiếu năm là lần gần nhất sắp tới, trừ khi đang kể việc đã xong. "3h chiều" là 15:00.
+                - Ngày tương đối tính từ hôm nay. "Tuần này", "tuần sau" tra theo lịch ở dưới, không tự tính. Ngày Việt Nam viết ngày trước, tháng sau. Ngày thiếu năm là lần gần nhất sắp tới, trừ khi đang kể việc đã xong. "3h chiều" là 15:00.
                 - du_an: tên dự án trong danh sách, hoặc tieu_de của một mục dự án mới trong chính ghi chú này, chỉ khi mục rõ ràng thuộc về nó. Không thì null.
                 - quan_trong: true khi người dùng nói gấp, quan trọng hoặc đánh dấu chấm than.
                 - chua_chac: nếu loại hay ngày phải đoán thì nói một câu ngắn vì sao, không thì để trống.
                 E]]],
-            'contents' => [['role' => 'user', 'parts' => [['text' => 'Hôm nay: ' . $thu(date('Y-m-d')) . "\nNgày nhật ký đang mở: " . $thu($ngay)
+            'contents' => [['role' => 'user', 'parts' => [['text' => 'Hôm nay: ' . $thu(date('Y-m-d')) . "\nNgày nhật ký đang mở: " . $thu($ngay) . "\n\nLỊCH:\n" . $lich
                 . "\n\nCÁC LOẠI:\n" . implode("\n", array_map(fn (array $l): string => "{$l['ma']}: {$l['ten']}, {$dang[$l['dang']]}", $loai))
                 . "\n\nCÁC DỰ ÁN ĐANG CÓ:\n" . (implode("\n", array_column($duAn, 'tieu_de')) ?: '(chưa có)') . "\n\nGHI CHÚ:\n" . $doan]]]],
             'generationConfig' => ['maxOutputTokens' => 12000, 'thinkingConfig' => ['thinkingLevel' => 'LOW'], 'responseMimeType' => 'application/json', 'responseJsonSchema' => [
-                'type' => 'object', 'required' => ['muc'], 'properties' => ['muc' => ['type' => 'array', 'maxItems' => self::TOI_DA, 'items' => [
+                'type' => 'object', 'required' => ['muc'], 'properties' => ['muc' => ['type' => 'array', 'items' => [ // Không đặt maxItems: Google từ chối mẫu có mảng dài (lỗi 400).
                     'type' => 'object', 'required' => ['cau', 'tieu_de', 'loai', 'ngay', 'gio', 'den_ngay', 'den_gio', 'du_an', 'quan_trong', 'chua_chac'], 'properties' => [
                         'cau' => $chu, 'tieu_de' => $chu, 'loai' => ['type' => 'string', 'enum' => array_keys($loai)],
                         'ngay' => $chuHoacKhong, 'gio' => $chuHoacKhong, 'den_ngay' => $chuHoacKhong, 'den_gio' => $chuHoacKhong,
