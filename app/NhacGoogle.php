@@ -109,7 +109,7 @@ final class NhacGoogle
         $s = [
             'ma' => 'muc-' . $m['id'],
             'tieu_de' => ($m['trang_thai'] === 'xong' ? '✓ ' : '') . ($laHan ? 'Hạn: ' : '') . $ten,
-            'mo_ta' => ($m['rieng_tu'] ? '' : $m['loai_ten'] . ($m['du_an_ten'] !== null ? ', dự án ' . $m['du_an_ten'] : '') . "\n")
+            'mo_ta' => ($m['rieng_tu'] ? '' : $m['loai_ten'] . ($m['du_an_ten'] !== null && !$m['du_an_rieng_tu'] ? ', dự án ' . $m['du_an_ten'] : '') . "\n")
                 . 'Tạo từ Thu Ký. Sửa ở ' . $trang . '#/ngay/' . substr((string) ($m['han'] ?? $m['bat_dau']), 0, 10) . ' ; sửa ở đây sẽ bị ghi đè.',
             'ca_ngay' => $caNgay, 'bat_dau' => $dau, 'ket_thuc' => $cuoi,
             'nhac' => $m['trang_thai'] === 'xong' ? [] : self::loiNhac($m, $nhac),

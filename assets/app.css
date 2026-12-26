@@ -108,6 +108,36 @@ ul.ds>li:first-child{border-top:0}
 .dong-loai input[type=text]{flex:1;min-width:0}
 .dong-loai span{flex:none;font-size:.9rem;color:var(--mo);width:4.5rem}
 
+.tong-ket{margin-top:2rem;max-width:44rem}
+.tong-ket textarea{resize:vertical;min-height:7rem;margin-bottom:.6rem}
+ul.gon{margin:0;padding-left:1.2rem}
+ul.gon li{margin:.15rem 0}
+ul.gon button.chu{min-height:2rem;text-align:left}
+.so-lieu{margin-top:1.5rem;columns:20rem;column-gap:3rem}
+.so-lieu section{break-inside:avoid;margin:0 0 1.5rem}
+ul.du-an{list-style:none;margin:1rem 0 0;padding:0;max-width:44rem}
+ul.du-an li{padding:1rem 0;border-top:1px solid var(--ke)}
+ul.du-an p{margin:.25rem 0}
+ul.du-an a.ten{font-weight:600;font-size:1.1rem}
+.thanh{height:.5rem;border-radius:4px;background:var(--ke);overflow:hidden;margin:.4rem 0}
+.thanh i{display:block;height:100%;background:var(--nut)}
+.loc .cham.vien{border:2px dashed var(--mo)}
+.ec-event.hop-viec{background:var(--mat)!important;color:var(--mo)!important;border:1px dashed var(--mo)}
+form.hoi{display:grid;gap:1rem;max-width:44rem;margin-bottom:1.5rem}
+form.hoi p{margin:0}
+form.hoi textarea{resize:vertical}
+label.chon,label.tich{display:flex;align-items:center;gap:.5rem;min-height:2.75rem;cursor:pointer}
+label.chon{margin-right:1rem}
+pre.gui{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;font:inherit;font-size:.9rem;background:var(--mat);border:1px solid var(--ke);border-radius:8px;padding:.8rem;margin:.6rem 0}
+ul.hoi,ul.de-xuat{list-style:none;margin:0;padding:0;max-width:44rem}
+ul.hoi>li{padding:1rem 0;border-top:1px solid var(--ke)}
+ul.hoi h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+ul.hoi p{margin:.3rem 0}
+.tra-loi{white-space:pre-wrap;overflow-wrap:anywhere}
+ul.hoi details{flex-basis:100%}
+summary{cursor:pointer;min-height:2.75rem;display:flex;align-items:center;color:var(--lien-ket)}
+ul.de-xuat li{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:space-between;padding:.7rem 0;border-top:1px dashed var(--ke)}
+ul.de-xuat li>div:first-child{flex:1 1 16rem}
 textarea.ma{font:.85rem/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto}
 
 dialog{border:1px solid var(--ke);border-radius:14px;background:var(--nen);color:var(--chu);padding:1.1rem;width:min(34rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto}
@@ -134,8 +164,13 @@ dialog .cuoi{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:space-between
 }
 @media (max-width:51.99rem){
   header.dau nav.chinh{order:9}
+  nav.chinh a{font-size:.8rem;padding-inline:0}
   .ec-toolbar{flex-direction:column;align-items:stretch!important;gap:.5rem}
   .ec-toolbar>*{justify-content:space-between}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{.logo,nav.chinh,.ghi,#bao,.dau-ngay button,.dau-ngay input{display:none!important}body{background:#fff;color:#000}}
+code{font-family:inherit;font-weight:600}
+label.chon input,label.tich input{flex:none;width:1.25rem;height:1.25rem;min-height:0;margin:0}
+label.chon{white-space:nowrap}
+ul.hoi{margin-top:.8rem}

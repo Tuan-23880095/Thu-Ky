@@ -15,7 +15,7 @@ file_put_contents("$tam/config.php", '<?php return ' . var_export([
     'nguon' => $nguon, 'goc' => '/thu-ky/',
     'csdl' => ['may' => getenv('THU_KY_THU_MAY') ?: '127.0.0.1', 'cong' => (int) (getenv('THU_KY_THU_CONG') ?: 3306), 'ten' => $csdl,
         'nguoi_dung' => getenv('THU_KY_THU_NGUOI') ?: 'root', 'mat_khau' => getenv('THU_KY_THU_MAT_KHAU') ?: ''],
-    'thu_muc_sao_luu' => "$tam/sao-luu", 'so_ban_sao_luu' => 2,
+    'thu_muc_sao_luu' => "$tam/sao-luu", 'so_ban_sao_luu' => 2, 'hop_viec' => "$tam/hopviec.sqlite",
 ], true) . ';');
 putenv("THU_KY_CAU_HINH=$tam/config.php");
 require __DIR__ . '/../app/KhoiDong.php';
@@ -158,6 +158,46 @@ $s = goi('PATCH', "api/muc/{$han['id']}", ['trang_thai' => 'xong', 'phien_ban' =
 la('đánh dấu xong', ['xong', true], [$s['trang_thai'], $s['xong_luc'] !== null]);
 la('hạn đã xong rời danh sách hạn', false, in_array($han['id'], $id(goi('GET', "api/ngay/$homNay")['d']['han_toi']), true));
 
+// Dự án
+$dsDa = array_column(goi('GET', 'api/du-an')['d'], null, 'id');
+la('đếm mục của dự án', [1, 0, $homNay], [$dsDa[$da['id']]['so_muc'], $dsDa[$da['id']]['con_mo'], $dsDa[$da['id']]['lan_cuoi']]);
+la('mục trong dự án', [$xong['id']], $id(goi('GET', "api/du-an/{$da['id']}")['d']['muc']));
+la('mục thường không phải dự án', 404, goi('GET', "api/du-an/{$xong['id']}")['ma']);
+
+// Tổng kết
+$t = goi('GET', "api/tong-ket/ngay/$homNay")['d'];
+la('nháp tổng kết ngày', [true, true, false], [str_contains($t['nhap'], '- Soạn xong chương 1'), str_contains($t['nhap'], '- Gửi minh chứng'), str_contains($t['nhap'], 'Họp khoa')]);
+la('lưu tổng kết', 1, (int) goi('PUT', "api/tong-ket/ngay/$homNay", ['noi_dung' => 'Ngày tốt <b>', 'phien_ban' => 0])['d']['phien_ban']);
+la('máy thứ hai không ghi đè tổng kết', [409, 409], [goi('PUT', "api/tong-ket/ngay/$homNay", ['noi_dung' => 'x', 'phien_ban' => 0])['ma'], goi('PUT', "api/tong-ket/ngay/$homNay", ['noi_dung' => 'x', 'phien_ban' => 7])['ma']]);
+la('lưu lần hai', 2, (int) goi('PUT', "api/tong-ket/ngay/$homNay", ['noi_dung' => 'Ngày tốt <b>', 'phien_ban' => 1])['d']['phien_ban']);
+$t = goi('GET', 'api/tong-ket/tuan/2026-12-27')['d'];
+la('tuần tính từ thứ Hai', ['2026-12-21', '2026-12-27'], [$t['tu_ngay'], $t['den_ngay']]);
+la('kỳ lạ', 422, goi('GET', "api/tong-ket/nam/$homNay")['ma']);
+la('ngày lạ', 422, goi('GET', 'api/tong-ket/ngay/abc')['ma']);
+la('dự án mới bắt đầu chưa tính là im lặng', [], goi('GET', "api/tong-ket/tuan/$homNay")['d']['so_lieu']['du_an_im_lang']);
+la('không nhắc ghi bù ngày trước khi bắt đầu dùng', [], goi('GET', "api/tong-ket/tuan/$homNay")['d']['so_lieu']['ngay_trong']);
+$dauCu = CSDL::mot('SELECT id, luc FROM ghi_chep ORDER BY id LIMIT 1');
+CSDL::chay('UPDATE ghi_chep SET luc = luc - INTERVAL 60 DAY WHERE id = ?', [$dauCu['id']]);
+la('nhắc ghi bù ngày làm việc bỏ trống', 5, count(goi('GET', 'api/tong-ket/tuan/' . $ngay('-14 days'))['d']['so_lieu']['ngay_trong']));
+CSDL::chay('UPDATE ghi_chep SET luc = ? WHERE id = ?', [$dauCu['luc'], $dauCu['id']]);
+CSDL::chay('UPDATE muc SET bat_dau = NOW() - INTERVAL 40 DAY WHERE id = ?', [$da['id']]);
+CSDL::chay('UPDATE ghi_chep SET ngay = CURDATE() - INTERVAL 20 DAY WHERE id = ?', [$xong['ghi_chep_id']]);
+la('dự án im lặng', [$da['id']], $id(goi('GET', "api/tong-ket/tuan/$homNay")['d']['so_lieu']['du_an_im_lang']));
+
+// Lớp chỉ đọc từ Hộp việc
+la('chưa có Hộp việc thì lịch vẫn chạy', ['co' => false, 'muc' => []], goi('GET', "api/hop-viec?tu=$homNay&den=" . $ngay('+30 days'))['d']);
+$hv = new PDO("sqlite:$tam/hopviec.sqlite");
+$hv->exec('PRAGMA journal_mode = WAL; CREATE TABLE projects (id TEXT, name TEXT, due TEXT, status TEXT); CREATE TABLE tasks (id TEXT, project_id TEXT, title TEXT, who TEXT, due TEXT, status TEXT);');
+$hv->exec("INSERT INTO projects VALUES ('p1', 'Đề tài', '{$ngay('+5 days')}', 'mo'), ('p2', 'Cũ', '{$ngay('+5 days')}', 'xong')");
+$hv->exec("INSERT INTO tasks VALUES ('1', 'p1', 'Soạn đề', 'claude', '{$ngay('+3 days')}', 'moi'), ('2', '', 'Đã xong', 'tuan', '{$ngay('+3 days')}', 'xong'), ('3', '', 'Không hạn', 'tuan', '', 'moi'), ('4', '', 'Ngoài khoảng', 'tuan', '{$ngay('+30 days')}', 'chan')");
+$truoc = $hv->query('SELECT group_concat(id || status || due) FROM tasks')->fetchColumn();
+$soMuc = (int) CSDL::mot('SELECT COUNT(*) n FROM muc')['n'];
+$r = goi('GET', "api/hop-viec?tu=$homNay&den=" . $ngay('+30 days'))['d'];
+la('việc có hạn từ Hộp việc', [['viec', 'Soạn đề', $ngay('+3 days'), 'Đề tài'], ['du_an', 'Đề tài', $ngay('+5 days'), '']],
+    array_map(fn (array $v): array => [$v['kieu'], $v['tieu_de'], $v['han'], $v['du_an']], $r['muc']));
+la('không sinh bản sao, không sửa Hộp việc', [$soMuc, $truoc], [(int) CSDL::mot('SELECT COUNT(*) n FROM muc')['n'], $hv->query('SELECT group_concat(id || status || due) FROM tasks')->fetchColumn()]);
+$hv = null;
+
 // Xoá và khôi phục
 la('xoá phiên bản cũ', 409, goi('DELETE', "api/muc/{$han['id']}", ['phien_ban' => 1])['ma']);
 la('xoá', 200, goi('DELETE', "api/muc/{$han['id']}", ['phien_ban' => $s['phien_ban']])['ma']);
@@ -175,7 +215,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [7, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [10, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -216,6 +256,8 @@ $moiGhi = fn (string $c, array $s = []): array => goi('POST', 'api/ghi', ['cau' 
 $g1 = $moiGhi('họp A 14h30 ngày mai');
 $g2 = $moiGhi('nộp B', ['loai' => 'thoi_han', 'han' => $ngay('+10 days'), 'ca_ngay' => true]);
 $g3 = $moiGhi('khám bệnh kín 9h ngày mai', ['rieng_tu' => true]);
+$g5 = $moiGhi('dự án kín', ['loai' => 'du_an', 'bat_dau' => $ngay('+1 day'), 'ket_thuc' => $ngay('+9 days'), 'rieng_tu' => true]);
+$g6 = $moiGhi('họp D 9h ngày mai', ['du_an_id' => $g5['id']]);
 $g4 = $moiGhi('nộp C', ['loai' => 'thoi_han', 'han' => $ngay('+10 days') . ' 17:00', 'ca_ngay' => false]);
 $cookieGiu = $cookie;
 $cookie = '';
@@ -228,6 +270,7 @@ la('hạn cả ngày nhắc 8 giờ sáng trước 1 và 3 ngày', [$ngay('+10 d
     [$sk["muc-{$g2['id']}"]['bat_dau'], $sk["muc-{$g2['id']}"]['ket_thuc'], $sk["muc-{$g2['id']}"]['nhac'], $sk["muc-{$g2['id']}"]['tieu_de']]);
 la('hạn có giờ', [30, 1980, 4860], $sk["muc-{$g4['id']}"]['nhac']);
 la('mục riêng tư không lộ nội dung', [false, 'Việc riêng'], [str_contains($l['tho'], 'bệnh'), $sk["muc-{$g3['id']}"]['tieu_de']]);
+la('tên dự án riêng tư không lộ qua mục con', [false, true], [str_contains($l['tho'], 'kín'), isset($sk["muc-{$g6['id']}"])]);
 la('việc đã làm không sang lịch', false, str_contains($l['tho'], 'Ghi tiếp'));
 la('khoá không mở được phần khác', 401, (function () use ($khoaG): int {
     global $cookie;
@@ -254,6 +297,98 @@ la('bản sao lưu cũ thiếu cài đặt vẫn dùng được', 45, (function 
 })());
 goi('POST', 'api/google/ngat');
 la('ngắt thì khoá hết dùng được', 401, $layGoogle($khoaG)['ma']);
+
+// Cố vấn
+$rieng = $moiGhi('khám kín', ['rieng_tu' => true]);
+$doan = $moiGhi('đọc 3/4 giáo trình');
+$conKin = $moiGhi('xong phần mở đầu', ['du_an_id' => $g5['id']]);
+$hoi = fn (array $x = []): array => $x + ['co_van' => 'claude', 'vai' => 'co_van', 'cau_hoi' => 'Nên làm gì trước?', 'tu' => $homNay, 'den' => $homNay];
+$xem = goi('POST', 'api/co-van/xem-truoc', $hoi())['d'];
+la('Claude không nhận mục riêng tư', [false, true, true], [str_contains($xem['van_ban'], 'kín'), str_contains($xem['van_ban'], 'Nên làm gì trước?'), in_array($rieng['id'], $id($xem['rieng_tu']), true)]);
+la('tự tích mục riêng tư cho dịch vụ ngoài cũng vô ích', [false, false], array_map(
+    fn (string $cv): bool => str_contains(goi('POST', 'api/co-van/xem-truoc', $hoi(['co_van' => $cv, 'vai' => 'giam_sat', 'them_rieng_tu' => [$rieng['id'], $g5['id']]]))['d']['van_ban'], 'kín'), ['claude', 'antigravity']));
+la('Ba Sáu: mặc định không, tích mới gửi', [false, true], [str_contains(goi('POST', 'api/co-van/xem-truoc', $hoi(['co_van' => 'ba_sau']))['d']['van_ban'], 'kín'),
+    str_contains(goi('POST', 'api/co-van/xem-truoc', $hoi(['co_van' => 'ba_sau', 'them_rieng_tu' => [$rieng['id']]]))['d']['van_ban'], 'Khám kín')]);
+la('bỏ từng mục', [true, false], array_map(fn (array $bo): bool => str_contains(goi('POST', 'api/co-van/xem-truoc', $hoi(['bo' => $bo]))['d']['van_ban'], "[{$conKin['id']}]"), [[], [$conKin['id']]]));
+la('cố vấn lạ', 422, goi('POST', 'api/co-van/xem-truoc', $hoi(['co_van' => 'khac']))['ma']);
+la('chưa xem thì không gửi được', 409, goi('POST', 'api/co-van/gui', $hoi())['ma']);
+$sauXem = $moiGhi('ghi thêm sau khi xem');
+la('dữ liệu đổi sau khi xem thì phải xem lại', 409, goi('POST', 'api/co-van/gui', $hoi(['bam' => $xem['bam']]))['ma']);
+la('đổi người nhận thì phải xem lại', 409, goi('POST', 'api/co-van/gui', $hoi(['co_van' => 'antigravity', 'bam' => goi('POST', 'api/co-van/xem-truoc', $hoi())['d']['bam']]))['ma']);
+$guiHoi = function (array $x) use ($hoi): array {
+    $g = goi('POST', 'api/co-van/xem-truoc', $hoi($x))['d'];
+    $d = goi('POST', 'api/co-van/gui', $hoi($x) + ['bam' => $g['bam']])['d'];
+    return $d['hoi'][0] + ['da_xem' => $g['van_ban'], 'tram' => $d['tram']];
+};
+$h1 = $guiHoi(['vai' => 'xep_loai', 'cau_hoi' => '']);
+la('gửi đúng nguyên văn đã xem', ['cho', true, false], [$h1['trang_thai'], $h1['da_xem'] === $h1['du_lieu_gui'], $h1['tram']['dang_noi']]);
+
+$tram = fn (string $k, string $duong, array $than): array => goi('POST', "api/tram/$duong", $than, ['X-Thu-Ky-Khoa' => $k, 'Origin' => null]);
+la('chưa có trạm', 401, $tram('', 'lay', [])['ma']);
+preg_match("/KHOA = '([0-9a-f]{64})'/", goi('POST', 'api/co-van/tao-tram')['d']['tep'], $m);
+$khoaT = $m[1];
+$cookieGiu = $cookie;
+$cookie = '';
+la('khoá Google không dùng được cho trạm', 401, $tram($khoaG, 'lay', [])['ma']);
+la('trạm chỉ nhận việc của cố vấn có sẵn', null, $tram($khoaT, 'lay', ['co_san' => ['ba_sau', 'rm -rf']])['d']['viec']);
+$v = $tram($khoaT, 'lay', ['co_san' => ['claude', 'ba_sau']])['d']['viec'];
+la('trạm nhận đúng việc', [$h1['id'], 'claude', $h1['du_lieu_gui']], [$v['id'], $v['co_van'], $v['noi_dung']]);
+la('một việc chỉ giao một lần', null, $tram($khoaT, 'lay', ['co_san' => ['claude']])['d']['viec']);
+la('khoá trạm không mở được nhật ký', 401, goi('GET', 'api/co-van', null, ['X-Thu-Ky-Khoa' => $khoaT])['ma']);
+$khoiDx = fn (array $dx): string => "Nên xếp lại.\n```json\n" . json_encode(['de_xuat' => $dx]) . "\n```";
+la('nộp trả lời', true, $tram($khoaT, 'tra', ['id' => $v['id'], 'ma' => $v['ma'], 'tieu_hao' => ['vao' => 10, 'ra' => 5, 'giay' => 3], 'tra_loi' => $khoiDx([
+    ['muc' => $doan['id'], 'thay_doi' => ['loai' => 'thoi_han', 'han' => $ngay('+3 days'), 'rieng_tu' => false], 'ly_do' => 'có hạn'],
+    ['muc' => $doan['id'], 'thay_doi' => ['loai' => 'hop']],
+    ['muc' => $rieng['id'], 'thay_doi' => ['tieu_de' => 'mục không được gửi']],
+    ['muc' => 999999, 'thay_doi' => ['loai' => 'hop']], 'rác',
+])])['d']['nhan']);
+la('nộp lần hai bị bỏ qua', false, $tram($khoaT, 'tra', ['id' => $v['id'], 'ma' => $v['ma'], 'tra_loi' => 'x'])['d']['nhan']);
+$cookie = $cookieGiu;
+$c = goi('GET', 'api/co-van')['d'];
+$dx = $c['hoi'][0]['de_xuat'];
+la('chỉ giữ đề xuất hợp lệ', ['xong', 'Nên xếp lại.', 1, ['loai' => 'thoi_han', 'han' => $ngay('+3 days')], true],
+    [$c['hoi'][0]['trang_thai'], $c['hoi'][0]['tra_loi'], count($dx), $dx[0]['thay_doi'], $c['tram']['dang_noi']]);
+la('chưa đồng ý thì nhật ký giữ nguyên', 'da_lam', goi('GET', "api/muc/{$doan['id']}")['d']['loai']);
+goi('POST', "api/de-xuat/{$dx[0]['id']}", ['dong_y' => true]);
+$m = goi('GET', "api/muc/{$doan['id']}")['d'];
+la('đồng ý thì đổi', ['thoi_han', $ngay('+3 days') . ' 00:00:00', false], [$m['loai'], $m['han'], $m['can_xem_lai']]);
+la('đồng ý hai lần', 409, goi('POST', "api/de-xuat/{$dx[0]['id']}", ['dong_y' => true])['ma']);
+la('hoàn tác được', 'da_lam', goi('POST', "api/muc/{$doan['id']}/hoan-tac")['d']['loai']);
+
+$h2 = $guiHoi([]);
+$v = $tram($khoaT, 'lay', ['co_san' => ['claude']])['d']['viec'];
+goi('PATCH', "api/muc/{$conKin['id']}", ['tieu_de' => 'sửa tay', 'phien_ban' => $conKin['phien_ban']]);
+$tram($khoaT, 'tra', ['id' => $v['id'], 'ma' => $v['ma'], 'tra_loi' => $khoiDx([['muc' => $conKin['id'], 'thay_doi' => ['tieu_de' => 'cũ']]])]);
+$x = goi('GET', 'api/co-van')['d']['hoi'][0]['de_xuat'][0];
+la('mục đã sửa tay thì đề xuất cũ không ghi đè', [409, 'Sửa tay'], [goi('POST', "api/de-xuat/{$x['id']}", ['dong_y' => true])['ma'], ucfirst(goi('GET', "api/muc/{$conKin['id']}")['d']['tieu_de'])]);
+la('bỏ đề xuất', 'bo', goi('POST', "api/de-xuat/{$x['id']}", ['dong_y' => false])['d']['hoi'][0]['de_xuat'][0]['trang_thai']);
+
+$h3 = $guiHoi([]);
+$v = $tram($khoaT, 'lay', ['co_san' => ['claude']])['d']['viec'];
+$dang = ['dang' => ['id' => $v['id'], 'ma' => $v['ma']]];
+la('đang làm', false, $tram($khoaT, 'lay', $dang)['d']['huy']);
+goi('POST', "api/co-van/{$h3['id']}/huy");
+la('huỷ thì trạm được báo', [true, false], [$tram($khoaT, 'lay', $dang)['d']['huy'], $tram($khoaT, 'tra', ['id' => $v['id'], 'ma' => $v['ma'], 'tra_loi' => 'muộn'])['d']['nhan']]);
+$h4 = $guiHoi([]);
+$tram($khoaT, 'lay', ['co_san' => ['claude']]);
+CSDL::chay('UPDATE co_van_hoi SET nhan_luc = NOW() - INTERVAL 12 MINUTE WHERE id = ?', [$h4['id']]);
+la('quá hạn thì báo lỗi', 'loi', goi('GET', 'api/co-van')['d']['hoi'][0]['trang_thai']);
+CSDL::chay('UPDATE khoa_ngoai SET lan_cuoi = NOW() - INTERVAL 5 MINUTE');
+la('máy tắt thì trang báo đúng', false, goi('GET', 'api/co-van/tram')['d']['dang_noi']);
+la('xoá câu hỏi', false, in_array($h4['id'], $id(goi('POST', "api/co-van/{$h4['id']}/xoa")['d']['hoi']), true));
+$tepCv = SaoLuu::taoBan('-co-van');
+$soHoi = (int) CSDL::mot('SELECT COUNT(*) n FROM co_van_hoi')['n'];
+CSDL::chay('DELETE FROM co_van_hoi');
+SaoLuu::khoiPhuc($tepCv);
+la('khôi phục cả câu hỏi và đề xuất', [$soHoi, 2], [(int) CSDL::mot('SELECT COUNT(*) n FROM co_van_hoi')['n'], (int) CSDL::mot('SELECT COUNT(*) n FROM de_xuat')['n']]);
+
+// Trạm thật (Python) với cố vấn giả
+$h5 = $guiHoi(['co_van' => 'ba_sau']);
+file_put_contents("$tam/tram.py", goi('POST', 'api/co-van/tao-tram')['d']['tep']);
+exec('NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 python3 ' . escapeshellarg(__DIR__ . '/tram.py') . ' ' . escapeshellarg("$tam/tram.py") . ' 2>&1', $ra, $maTram);
+la('trạm Python: ' . ($maTram === 0 ? 'đạt' : implode("\n", $ra)), 0, $maTram);
+la('trả lời của trạm lên trang', ['xong', 'Xin chào'], (fn (array $h): array => [$h['trang_thai'], $h['tra_loi']])(goi('GET', 'api/co-van')['d']['hoi'][0]));
+la('khoá trạm cũ mất hiệu lực', 401, $tram($khoaT, 'lay', [])['ma']);
 
 // Khoá khi sai nhiều lần, đổi mật khẩu
 la('đổi mật khẩu', 200, goi('POST', 'api/doi-mat-khau', ['cu' => 'mật khẩu để thử', 'moi' => 'mật khẩu thứ hai'])['ma']);

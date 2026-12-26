@@ -18,4 +18,8 @@ return [
     // Thư mục giữ bản sao lưu mỗi đêm, cũng phải nằm ngoài thư mục web.
     'thu_muc_sao_luu' => __DIR__ . '/sao-luu',
     'so_ban_sao_luu' => 30,
+
+    // Tệp dữ liệu của Hộp việc, chỉ đọc, để hiện việc có hạn trên lịch. Bỏ dòng này thì tự tìm cạnh public_html;
+    // đặt null để tắt.
+    // 'hop_viec' => '/đường/dẫn/hopviec-data/hopviec.sqlite',
 ];

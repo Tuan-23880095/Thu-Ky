@@ -8,7 +8,7 @@ use DateTimeImmutable;
 /** Đọc và ghi các mục nhật ký. */
 final class KhoMuc
 {
-    private const CHON = 'SELECT m.*, g.ngay, g.luc, g.noi_dung, l.dang, l.ten AS loai_ten, d.tieu_de AS du_an_ten,
+    private const CHON = 'SELECT m.*, g.ngay, g.luc, g.noi_dung, l.dang, l.ten AS loai_ten, d.tieu_de AS du_an_ten, d.rieng_tu AS du_an_rieng_tu,
             (SELECT GROUP_CONCAT(n.ten ORDER BY n.ten SEPARATOR "\n") FROM muc_nhan mn JOIN nhan n ON n.id = mn.nhan_id WHERE mn.muc_id = m.id) AS nhan
         FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
         LEFT JOIN muc d ON d.id = m.du_an_id AND d.xoa_luc IS NULL';
@@ -144,6 +144,24 @@ final class KhoMuc
             . ' AND m.xoa_luc IS NULL ORDER BY COALESCE(m.bat_dau, m.han), m.id LIMIT 3000', [$den, $tu, $tu, $den, $tu, $den]));
     }
 
+    /** Mục có thể gửi cho cố vấn. Kèm cả mục riêng tư để nơi gọi tự lọc theo từng cố vấn. */
+    public static function choCoVan(string $vai, string $tu, string $den): array
+    {
+        $sau = date('Y-m-d', strtotime($den . ' +1 day'));
+        if ($vai === 'xep_loai') {
+            [$dk, $ts] = ['m.can_xem_lai = 1', []];
+        } else {
+            [$dk, $ts] = ['(g.ngay >= ? AND g.ngay < ? OR ' . self::TRONG_KHOANG, [$tu, $sau, $sau, $tu, $tu, $sau, $tu, $sau]];
+            if ($vai === 'giam_sat') {
+                // Soát tiến độ cần thấy cả hạn đã trễ và hạn trong 14 ngày tới.
+                $dk .= ' OR (l.dang = "han" AND m.trang_thai = "mo" AND m.han < ?)';
+                $ts[] = date('Y-m-d', strtotime('+15 days'));
+            }
+            $dk .= ')';
+        }
+        return array_map(self::goi(...), CSDL::tatCa(self::CHON . " WHERE $dk AND m.xoa_luc IS NULL ORDER BY g.ngay, g.luc, m.id LIMIT 500", $ts));
+    }
+
     public static function tim(array $loc): array
     {
         $dk = ['m.xoa_luc IS NULL'];
@@ -177,10 +195,30 @@ final class KhoMuc
         return ['muc' => array_map(self::goi(...), array_slice($ds, 0, 200)), 'con_nua' => count($ds) > 200];
     }
 
+    /** Mọi dự án, kèm số mục đã gắn và ngày ghi gần nhất. */
     public static function duAn(): array
     {
-        return array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE l.dang = "khoang" AND m.xoa_luc IS NULL
-            ORDER BY m.trang_thai = "mo" DESC, m.bat_dau DESC, m.id DESC'));
+        $dem = [];
+        foreach (CSDL::tatCa('SELECT m.du_an_id, COUNT(*) AS so, SUM(l.dang <> "ghi_chu" AND m.trang_thai = "mo") AS con_mo, MAX(g.ngay) AS cuoi
+            FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
+            WHERE m.du_an_id IS NOT NULL AND m.xoa_luc IS NULL GROUP BY m.du_an_id') as $d) {
+            $dem[$d['du_an_id']] = $d;
+        }
+        return array_map(function (array $m) use ($dem): array {
+            $d = $dem[$m['id']] ?? null;
+            return self::goi($m) + ['so_muc' => (int) ($d['so'] ?? 0), 'con_mo' => (int) ($d['con_mo'] ?? 0), 'lan_cuoi' => $d['cuoi'] ?? null];
+        }, CSDL::tatCa(self::CHON . ' WHERE l.dang = "khoang" AND m.xoa_luc IS NULL
+            ORDER BY m.trang_thai = "mo" DESC, m.ket_thuc, m.id'));
+    }
+
+    public static function motDuAn(int $id): array
+    {
+        $da = self::mot($id);
+        if ($da['dang'] !== 'khoang') {
+            throw new LoiYeuCau('Mục này không phải dự án.', 404);
+        }
+        return ['du_an' => $da, 'muc' => array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE m.du_an_id = ? AND m.xoa_luc IS NULL
+            ORDER BY COALESCE(m.han, m.bat_dau, g.luc) DESC, m.id DESC LIMIT 500', [$id]))];
     }
 
     public static function thungRac(): array
@@ -466,6 +504,7 @@ final class KhoMuc
         foreach (['ca_ngay', 'quan_trong', 'rieng_tu', 'can_xem_lai'] as $c) {
             $m[$c] = (bool) $m[$c];
         }
+        $m['du_an_rieng_tu'] = (bool) $m['du_an_rieng_tu'];
         $m['nhan'] = $m['nhan'] === null ? [] : explode("\n", $m['nhan']);
         return $m;
     }

@@ -8,16 +8,19 @@ final class SaoLuu
 {
     private const KIEU = 'thu-ky-sao-luu';
     /** Thứ tự nạp lại. Không có mật khẩu, phiên đăng nhập hay liên kết đặt mật khẩu. */
-    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat'];
+    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat'];
     /** Bảng thêm sau bản đầu tiên: bản sao lưu cũ không có thì giữ nguyên dữ liệu đang có. */
-    private const BANG_THEM = ['cai_dat'];
+    private const BANG_THEM = ['cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat'];
 
     public static function duLieu(): array
     {
         return CSDL::giaoDich(function (): array {
             $kq = ['kieu' => self::KIEU, 'phien_ban' => 1, 'luc' => date('c'), 'bang' => []];
             foreach (self::BANG as $b) {
-                $kq['bang'][$b] = CSDL::tatCa("SELECT * FROM `$b`");
+                // Mã mới có thể lên trước lệnh cài đặt: bảng chưa có thì bỏ qua, đừng làm hỏng bản sao lưu.
+                if (!in_array($b, self::BANG_THEM, true) || CSDL::mot('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [$b])) {
+                    $kq['bang'][$b] = CSDL::tatCa("SELECT * FROM `$b`");
+                }
             }
             return $kq;
         });
@@ -111,6 +114,10 @@ final class SaoLuu
         $ra = '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nhật ký Thu Ký</title>'
             . '<style>body{font:16px/1.6 system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color:#10212B}h2{color:#1F4E79;margin-top:2rem;font-size:1.15rem}li{margin:.4rem 0}small{color:#4A5B66}</style>'
             . '<h1>Nhật ký Thu Ký</h1><p><small>Xuất lúc ' . date('H:i d/m/Y') . '</small></p>';
+        $tongKet = [];
+        foreach (CSDL::tatCa('SELECT * FROM tong_ket WHERE noi_dung <> "" ORDER BY tu_ngay DESC') as $t) {
+            $tongKet[] = '<h3>' . ($t['ky'] === 'ngay' ? 'Ngày ' : 'Tuần từ ') . date('d/m/Y', strtotime($t['tu_ngay'])) . '</h3><p>' . nl2br($h($t['noi_dung'])) . '</p>';
+        }
         $ngay = null;
         foreach (CSDL::tatCa('SELECT g.ngay, g.noi_dung, m.*, l.ten AS loai_ten FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id
             JOIN loai l ON l.ma = m.loai WHERE m.xoa_luc IS NULL ORDER BY g.ngay DESC, g.luc, m.id') as $m) {
@@ -127,6 +134,6 @@ final class SaoLuu
             $ra .= '<li><strong>' . $h($m['tieu_de']) . '</strong> <small>' . $h($m['loai_ten']) . ($luc !== '' ? ', ' . $luc : '')
                 . ($m['trang_thai'] === 'xong' ? ', đã xong' : ($m['trang_thai'] === 'huy' ? ', đã huỷ' : '')) . '</small><br>' . nl2br($h($m['noi_dung'])) . '</li>';
         }
-        return $ra . ($ngay === null ? '<p>Chưa có ghi chép nào.</p>' : '</ul>') . '</html>';
+        return $ra . ($ngay === null ? '<p>Chưa có ghi chép nào.</p>' : '</ul>') . ($tongKet === [] ? '' : '<h2>Tổng kết</h2>' . implode('', $tongKet)) . '</html>';
     }
 }
