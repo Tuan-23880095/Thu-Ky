@@ -552,7 +552,155 @@
     });
     const el = h('form.ghi', { onsubmit: (e) => { e.preventDefault(); gui(); } }, o, khungNgay, luuY, h('div.duoi', {}, dong, nut));
     requestAnimationFrame(() => { gian(); if (o.value) doanLai(); o.focus({ preventScroll: true }); });
-    return el;
+    // Lưu xong thì ô chỉ còn lại phần chưa thành mục nào, để không mất chữ.
+    const xoaDoan = (goc, conLai) => {
+      if (o.value !== goc) return;
+      clearTimeout(hen); luotDoan++;
+      o.value = conLai; nhoNhap.ghi(conLai); gian(); khoa = null; doan = null; sua = {}; moNgay = null; ve();
+      if (conLai) doanLai();
+    };
+    return h('div', {}, el, oPhanTich(o, ngay, xoaDoan));
+  }
+
+  // ---- Phân tích một đoạn thành nhiều mục rồi lưu ----
+
+  /** Hai nút dưới ô ghi. Phân tích chỉ đề xuất; bấm lưu mới ghi vào nhật ký, lịch, dự án và Hộp việc nếu có tích. */
+  function oPhanTich(o, ngay, xoaDoan) {
+    let ds = []; let sot = []; let goc = ''; let noi = null; let duAn = []; let dangChay = false;
+    const nutTich = h('button', { type: 'button' }, 'Phân tích, phân loại việc');
+    const nutLuu = h('button', { type: 'button', disabled: true }, 'Lưu vào nơi cần thiết');
+    const ghiChu = h('p.mo');
+    const bang = h('div.phan-tich', { 'aria-live': 'polite' });
+    const veNoi = () => {
+      ghiChu.textContent = !noi ? '' : noi.gemini
+        ? 'Khi bấm Phân tích, đoạn trong ô và tên các dự án không riêng tư được gửi sang Google để Gemini đọc.'
+        : 'Chưa có khoá Gemini nên trang sẽ phân tích bằng luật có sẵn. ';
+      if (noi && !noi.gemini) ghiChu.append(h('a', { href: '#/cai-dat' }, 'Thêm khoá trong Cài đặt'));
+    };
+    const hoiNoi = () => goi('GET', 'noi-luu').then((n) => { noi = n; veNoi(); }, () => {});
+    hoiNoi();
+    const capNhatNut = () => {
+      const con = ds.filter((x) => !x.xong).length;
+      nutTich.disabled = dangChay; nutLuu.disabled = dangChay || !con;
+      nutLuu.className = con ? 'chinh' : '';
+      nutLuu.textContent = con ? `Lưu ${con} mục vào nơi cần thiết` : 'Lưu vào nơi cần thiết';
+    };
+
+    const veMuc = (x) => {
+      const m = x.m;
+      const dang = loaiCua(m.loai).dang;
+      if (x.xong) {
+        return h('li.da-luu', {}, h('div.ten', {}, '✓ ' + x.xong.tieu_de), h('ul', {}, x.noi.map((n) => h('li', { className: n.loi ? 'gap' : '' }, n.chu))),
+          h('div.hang', {}, h('button', { type: 'button', onclick: () => moMuc(x.xong) }, 'Mở'),
+            x.hvLoi && h('button', { type: 'button', onclick: async (e) => { e.target.disabled = true; await guiHopViec(x); baoKetQua(); ve(); } }, 'Gửi lại sang Hộp việc'),
+            x.hvLoi && h('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Mở Hộp việc để đăng nhập')));
+      }
+      const tieuDe = h('input', { type: 'text', value: m.tieu_de, maxLength: 300, ariaLabel: 'Tên việc', oninput: (e) => { m.tieu_de = e.target.value; } });
+      const nutNgay = h('button', { type: 'button', ariaExpanded: String(!!x.moNgay), onclick: () => { x.moNgay = !x.moNgay; ve(); } }, moTaLuc(m, dang));
+      const oN = x.moNgay ? oNgay(m, dang) : null;
+      if (oN) oN.el.addEventListener('input', () => { Object.assign(m, oN.doc(), { ly_do: '' }); li.querySelector('.luu-y')?.remove(); nutNgay.textContent = moTaLuc(m, dang); });
+      const moi = ds.map((y, i) => [y, i]).filter(([y]) => y !== x && loaiCua(y.m.loai).dang === 'khoang' && !y.xong);
+      const chonDuAn = dang !== 'khoang' && (duAn.length || moi.length) ? h('select', { ariaLabel: 'Dự án', onchange: (e) => {
+        const v = e.target.value; m.du_an_id = v && v[0] !== 'm' ? Number(v) : null; x.cha = v[0] === 'm' ? ds[Number(v.slice(1))] : null;
+      } }, h('option', { value: '' }, 'Không thuộc dự án'),
+      moi.map(([y, i]) => h('option', { value: 'm' + i, selected: x.cha === y }, 'Mới: ' + y.m.tieu_de)),
+      duAn.map((d) => h('option', { value: d.id, selected: d.id === m.du_an_id }, d.tieu_de))) : null;
+      const li = h('li', {}, tieuDe,
+        h('div.hang', {}, chonLoai(m.loai, (loaiMoi) => {
+          const d2 = loaiCua(loaiMoi).dang;
+          m.loai = loaiMoi;
+          // Đổi loại thì ngày đang có đi theo.
+          const moc = m.bat_dau || m.han || m.ngay + ' 00:00:00';
+          if (d2 === 'han') { m.han = m.han || moc; m.bat_dau = m.ket_thuc = null; } else {
+            m.han = null; m.bat_dau = d2 === 'ghi_chu' && m.ca_ngay ? null : moc;
+            if (d2 === 'khoang') { m.ket_thuc = m.ket_thuc || moc; m.ca_ngay = true; m.du_an_id = null; x.cha = null; } else if (d2 === 'ghi_chu') m.ket_thuc = null;
+          }
+          for (const y of ds) if (y.cha === x && d2 !== 'khoang') y.cha = null;
+          ve();
+        }), nutNgay, chonDuAn, h('button.nguy', { type: 'button', ariaLabel: 'Bỏ mục ' + m.tieu_de, onclick: () => { for (const y of ds) if (y.cha === x) y.cha = null; ds = ds.filter((y) => y !== x); ve(); } }, 'Bỏ')),
+        oN && oN.el,
+        dang !== 'ghi_chu' && h('label.tich', {}, h('input', { type: 'checkbox', checked: x.hv, onchange: (e) => { x.hv = e.target.checked; } }), 'Gửi thêm sang Hộp việc (cả đội AI đọc được)'),
+        m.ly_do && h('p.luu-y', {}, m.ly_do + '.'), x.loi && h('p.loi', { role: 'alert' }, x.loi));
+      return li;
+    };
+    let dau = []; // dòng cho biết kết quả đến từ đâu và phần chưa thành mục
+    const ve = () => { bang.replaceChildren(...dau, ...(ds.length ? [h('ul.ds', {}, ds.map(veMuc))] : [])); capNhatNut(); };
+
+    nutTich.addEventListener('click', async () => {
+      const chu = o.value.trim();
+      if (!chu) { thongBao('Gõ hoặc dán nội dung vào ô trước đã'); o.focus(); return; }
+      if (ds.some((x) => !x.xong) && !window.confirm('Các mục chưa lưu bên dưới sẽ được thay bằng kết quả mới. Tiếp tục?')) return;
+      dangChay = true; nutTich.textContent = 'Đang phân tích…'; capNhatNut();
+      const gocMoi = o.value;
+      try {
+        const [k, da] = await Promise.all([goi('POST', 'phan-tich', { cau: chu, ngay }), goi('GET', 'du-an')]);
+        goc = gocMoi; sot = k.sot; duAn = da.filter((d) => d.trang_thai === 'mo' || k.muc.some((m) => m.du_an_id === d.id));
+        ds = k.muc.map((m) => ({ m, khoa: maNgauNhien(), viec: 't' + maNgauNhien().replaceAll('-', '').slice(0, 12), hv: false }));
+        k.muc.forEach((m, i) => { ds[i].cha = m.du_an_moi === null ? null : ds[m.du_an_moi]; });
+        dau = [h('p', {}, k.nguon === 'gemini' ? `Gemini tách được ${ds.length} mục. Chưa lưu gì, hãy sửa rồi bấm Lưu.` : `${k.ly_do} Đã dùng luật có sẵn, được ${ds.length} mục. Chưa lưu gì, hãy sửa rồi bấm Lưu.`),
+          ...(k.sot.length ? [h('p.luu-y', {}, 'Chưa thành mục nào: ' + k.sot.join(' / '))] : [])];
+        ve();
+      } catch (e) { baoLoi(e); } finally { dangChay = false; nutTich.textContent = 'Phân tích, phân loại việc'; capNhatNut(); hoiNoi(); }
+    });
+
+    const guiHopViec = async (x) => {
+      const m = x.xong;
+      x.noi = x.noi.filter((n) => !n.hv); x.hvLoi = false;
+      try {
+        // Trang Hộp việc cùng địa chỉ, dùng phiên đăng nhập Hộp việc sẵn có trên trình duyệt này.
+        const hv = async (duong, than) => {
+          const tl = await fetch(duong, than && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(than) });
+          if (tl.status === 401) throw new Error('chưa đăng nhập Hộp việc trên trình duyệt này');
+          if (tl.status === 404 && !than) return null;
+          if (!tl.ok) throw new Error('Hộp việc báo lỗi ' + tl.status);
+          return tl.json();
+        };
+        // Lần trước có thể đã gửi tới nơi mà mất trả lời: hỏi trước để không tạo hai việc.
+        if (!(await hv('/api.php?action=task&id=' + x.viec))) {
+          await hv('/api.php?action=tasks', { id: x.viec, title: m.tieu_de, who: 'tuan', priority: m.quan_trong ? 3 : 2, due: (m.han || m.ket_thuc || m.bat_dau || '').slice(0, 10), desc: 'Ghi từ Thu Ký.' });
+        }
+        await goi('POST', `muc/${m.id}/hop-viec`, { viec: x.viec });
+        x.noi.push({ hv: true, chu: 'Hộp việc: đã thêm, giao cho Tuấn' });
+      } catch (e) {
+        x.hvLoi = true;
+        x.noi.push({ hv: true, loi: true, chu: 'Hộp việc: chưa gửi được, ' + e.message });
+      }
+    };
+
+    nutLuu.addEventListener('click', async () => {
+      dangChay = true; capNhatNut(); nutLuu.textContent = 'Đang lưu…';
+      // Dự án mới lưu trước để các mục khác gắn vào được.
+      const thuTu = ds.filter((x) => !x.xong).sort((a, b) => (loaiCua(b.m.loai).dang === 'khoang') - (loaiCua(a.m.loai).dang === 'khoang'));
+      for (const x of thuTu) {
+        const m = x.m;
+        x.loi = '';
+        try {
+          if (x.cha && !x.cha.xong) throw new Error('Dự án "' + x.cha.m.tieu_de + '" chưa lưu được nên mục này đang chờ.');
+          const k = await goi('POST', 'ghi', { cau: m.cau, ngay, khoa: x.khoa, sua: {
+            loai: m.loai, tieu_de: m.tieu_de, ngay: m.ngay, bat_dau: m.bat_dau, ket_thuc: m.ket_thuc, han: m.han, ca_ngay: m.ca_ngay,
+            quan_trong: m.quan_trong, nhan: m.nhan, du_an_id: x.cha ? x.cha.xong.id : m.du_an_id, can_xem_lai: false } });
+          x.xong = k; x.moNgay = false;
+          x.noi = [{ chu: 'Nhật ký ' + ngayNgan(k.ngay) + ', loại ' + k.loai_ten }];
+          if (k.dang !== 'ghi_chu') {
+            x.noi.push({ chu: 'Lịch: ' + moTaLuc(k, k.dang) });
+            if (k.loai !== 'ke_hoach') x.noi.push({ chu: noi?.google ? 'Google Calendar: tự sang trong khoảng 10 phút' : 'Google Calendar: chưa nối' });
+          }
+          if (k.du_an_ten) x.noi.push({ chu: 'Dự án: ' + k.du_an_ten });
+          if (x.hv && k.dang !== 'ghi_chu') await guiHopViec(x);
+        } catch (e) { x.loi = 'Chưa lưu được. ' + e.message; if (e.ma === 401) break; }
+      }
+      dangChay = false;
+      baoKetQua();
+      ve();
+      if (ds.every((x) => x.xong)) xoaDoan(goc, sot.join('\n'));
+      taiLai();
+    });
+    const baoKetQua = () => {
+      const loi = ds.filter((x) => !x.xong).length;
+      const hvLoi = ds.filter((x) => x.hvLoi).length;
+      dau = [h('p', { role: 'status' }, `Đã lưu ${ds.length - loi} mục.` + (loi ? ` ${loi} mục chưa lưu được, xem lý do bên dưới rồi bấm Lưu lại.` : '') + (hvLoi ? ` ${hvLoi} mục chưa sang được Hộp việc.` : '')), ...(sot.length ? [h('p.luu-y', {}, 'Chưa thành mục nào, vẫn để trong ô: ' + sot.join(' / '))] : [])];
+    };
+    return h('div', {}, h('div.hang.hai-nut', {}, nutTich, nutLuu), ghiChu, bang);
   }
   function maNgauNhien() {
     const b = crypto.getRandomValues(new Uint8Array(16));
@@ -888,13 +1036,13 @@
     const tienDo = h('p', { role: 'status' }, !d.co_khoa ? 'Chưa có khoá.'
       : !d.bat ? 'Đã có khoá. Phân tích thư đang tắt.'
         : 'Đang bật. ' + (d.con ? `Còn ${d.con} thư chờ đọc.` : 'Không còn thư nào chờ đọc.')
-          + (d.thang_nay ? ` Tháng này đã đọc ${d.thang_nay} thư, khoảng ${d.usd.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} USD.` : ''));
-    khung.replaceChildren(...[h('h2', {}, 'Phân tích thư bằng Gemini'), tienDo,
+          + (d.thang_nay ? ` Tháng này đã đọc ${d.thang_nay} thư.` : '') + (d.usd ? ` Tổng tiền Gemini tháng này khoảng ${d.usd.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} USD.` : ''));
+    khung.replaceChildren(...[h('h2', {}, 'Gemini và phân tích thư'), tienDo,
       h('form.hang', { onsubmit: async (e) => {
         e.preventDefault(); loi.textContent = ''; nutLuu.disabled = true; nutLuu.textContent = 'Đang thử khoá…';
         try { const k = await goi('POST', 'gemini/khoa', { khoa: oKhoa.value }); veGemini(khung, k, conMo); thongBao('Đã lưu khoá Gemini'); } catch (e2) { loi.textContent = e2.message; nutLuu.disabled = false; nutLuu.textContent = 'Lưu khoá'; }
       } }, h('label.o', {}, 'Khoá Gemini API', oKhoa), nutLuu), loi,
-      h('p.mo', {}, 'Lấy khoá ở ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), '. Khoá chỉ nằm trên máy chủ, không hiện lại ở đây và không có trong bản sao lưu.'),
+      h('p.mo', {}, 'Lấy khoá ở ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), '. Khoá chỉ nằm trên máy chủ, không hiện lại ở đây và không có trong bản sao lưu. Nút Phân tích ở trang Hôm nay cũng dùng khoá này, kể cả khi phân tích thư đang tắt.'),
       d.co_khoa && h('p', {}, 'Khi bật, tiêu đề, tên người gửi, tên tệp đính kèm và nội dung thư nhận từ 7 ngày trước trở đi được gửi sang Google để tóm tắt, phân loại và tìm thời hạn. Không gửi tệp đính kèm, thư đã gửi, thư quảng cáo hay nhật ký.'),
       d.co_khoa && h('p.mo', {}, 'Nên dùng khoá của dự án đã bật thanh toán: khi đó Google không dùng nội dung để cải tiến sản phẩm. Với khoá miễn phí, Google có dùng và người của Google có thể đọc.'),
       d.co_khoa && h('div.hang', {},

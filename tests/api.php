@@ -48,6 +48,17 @@ $chu = $b['contents'][0]['parts'][0]['text'];
 $ngay = fn (int $n): string => date('Y-m-d', strtotime("$n days"));
 $vn = fn (int $n): string => date('d/m/Y', strtotime("+$n days"));
 $m = fn (array $x): array => $x + ['gio' => null, 'den_ngay' => null, 'den_gio' => null];
+if (str_contains($chu, 'GHI CHÚ:')) {
+    $x = fn (array $a): array => $a + ['ngay' => null, 'gio' => null, 'den_ngay' => null, 'den_gio' => null, 'du_an' => null, 'quan_trong' => false, 'chua_chac' => ''];
+    $tl = str_contains($chu, 'trả lời hỏng') ? 'hỏng' : ['muc' => [
+        $x(['cau' => 'Làm dự án Bể nước từ mai đến cuối tháng sau', 'tieu_de' => 'Bể nước', 'loai' => 'du_an', 'ngay' => $ngay(1), 'den_ngay' => $ngay(40)]),
+        $x(['cau' => 'họp nhóm bể nước 8h', 'tieu_de' => 'Họp nhóm', 'loai' => 'hop', 'ngay' => $ngay(2), 'gio' => '08:00', 'den_gio' => '09:30', 'du_an' => 'bể nước']),
+        $x(['cau' => 'gửi báo cáo gấp', 'tieu_de' => 'Gửi báo cáo', 'loai' => 'thoi_han', 'quan_trong' => true]),
+        $x(['cau' => 'Đã chấm bài', 'tieu_de' => 'Chấm bài', 'loai' => 'da_lam']),
+        $x(['cau' => 'Câu bịa', 'tieu_de' => 'Bịa', 'loai' => 'hop', 'ngay' => $ngay(3)]),
+        $x(['cau' => 'x', 'tieu_de' => 'Loại lạ', 'loai' => 'khong_co'])]];
+    exit(json_encode(['candidates' => [['content' => ['parts' => [['text' => is_string($tl) ? $tl : json_encode($tl)]]]]], 'usageMetadata' => ['promptTokenCount' => 9, 'candidatesTokenCount' => 9]]));
+}
 $tl = ['tom_tat' => 'Tóm tắt thử <b>', 'can_lam' => '', 'nhom' => 'tin', 'muc' => []];
 if (str_contains($chu, 'Tiêu đề: Hỏng')) { $tl = 'không phải json'; }
 if (str_contains($chu, 'Tiêu đề: Đăng ký đề tài')) {
@@ -635,7 +646,45 @@ la('nhờ đọc một thư cũ', [200, 'Tóm tắt thử <b>'], (fn (array $r):
 la('không đọc thư quảng cáo', 404, goi('POST', 'api/gemini/thu', ['ma' => 'g3'])['ma']);
 la('khoá không nằm trong API, bản xuất, CSDL, nhật ký lỗi', [false, false, false, false], array_map(fn (string $s): bool => str_contains($s, $khoaGm),
     [goi('GET', 'api/gemini')['tho'], goi('GET', 'api/xuat?dang=json')['tho'], json_encode(CSDL::tatCa('SELECT * FROM cai_dat')), (string) file_get_contents("$tam/log")]));
+// Phân tích một đoạn thành nhiều mục
+$soMuc = fn (): int => (int) CSDL::mot('SELECT COUNT(*) n FROM muc')['n'];
+$truoc = $soMuc();
+goi('POST', 'api/gemini/bat', ['bat' => false]);
+CSDL::chay('UPDATE muc SET rieng_tu = 1 WHERE id = ?', [goi('POST', 'api/ghi', ['cau' => 'từ 04/01 đến 02/05 kế hoạch kín đáo', 'sua' => ['loai' => 'du_an', 'tieu_de' => 'Kế hoạch kín đáo']])['d']['id']]);
+$doanV = "Làm dự án Bể nước từ mai đến cuối tháng sau, họp nhóm bể nước 8h\ngửi báo cáo gấp\nĐã chấm bài\nMua giấy in cho phòng máy";
+$pt = goi('POST', 'api/phan-tich', ['cau' => $doanV])['d'];
+la('Gemini tách đoạn, kể cả khi phân tích thư đang tắt; chưa lưu gì', ['gemini', 5, $truoc + 1], [$pt['nguon'], count($pt['muc']), $soMuc()]);
+la('câu bị sót được nói ra', ['Mua giấy in cho phòng máy'], $pt['sot']);
+la('mục họp gắn vào dự án mới trong cùng đoạn', [0, null, $ngay('+2 days') . ' 08:00:00', $ngay('+2 days') . ' 09:30:00'], [$pt['muc'][1]['du_an_moi'], $pt['muc'][1]['du_an_id'], $pt['muc'][1]['bat_dau'], $pt['muc'][1]['ket_thuc']]);
+la('hạn không nói ngày và câu bịa đều có lời nhắc', [true, true, true], [str_contains($pt['muc'][2]['ly_do'], 'Chưa rõ ngày'), $pt['muc'][2]['quan_trong'], str_contains($pt['muc'][4]['ly_do'], 'Không thấy nguyên câu')]);
+$guiPt = json_encode(array_slice($daGui(), -1), JSON_UNESCAPED_UNICODE);
+la('tên dự án riêng tư không gửi đi', [true, false], [str_contains($guiPt, 'chấm bài'), str_contains($guiPt, 'kín đáo')]);
+$luuPt = [];
+foreach ($pt['muc'] as $m) {
+    $r = goi('POST', 'api/ghi', ['cau' => $m['cau'], 'sua' => ['du_an_id' => $m['du_an_moi'] === null ? $m['du_an_id'] : $luuPt[$m['du_an_moi']]['id'], 'can_xem_lai' => false]
+        + array_intersect_key($m, array_flip(['loai', 'tieu_de', 'ngay', 'bat_dau', 'ket_thuc', 'han', 'ca_ngay', 'quan_trong', 'nhan']))]);
+    $luuPt[] = $r['d'] + ['ma_tra' => $r['ma']];
+}
+la('lưu đúng như đề xuất', [[200, 'du_an', $ngay('+1 days') . ' 00:00:00'], [200, 'hop', $ngay('+2 days') . ' 08:00:00'], [200, 'thoi_han', $homNay . ' 00:00:00'], [200, 'da_lam', null]],
+    array_map(fn (array $m): array => [$m['ma_tra'], $m['loai'], $m['han'] ?? $m['bat_dau']], array_slice($luuPt, 0, 4)));
+la('mục họp nằm trong dự án mới', 'Bể nước', $luuPt[1]['du_an_ten']);
+$pt = goi('POST', 'api/phan-tich', ['cau' => "trả lời hỏng\nhọp khoa 14h ngày mai"])['d'];
+la('Gemini trả lời hỏng thì dùng luật và nói rõ', ['luat', 'Gemini trả lời không đúng dạng.', ['hop', $ngay('+1 days') . ' 14:00:00']], [$pt['nguon'], $pt['ly_do'], [$pt['muc'][1]['loai'], $pt['muc'][1]['bat_dau']]]);
+la('đoạn rỗng', 422, goi('POST', 'api/phan-tich', ['cau' => "  \n"])['ma']);
+$hv = new PDO("sqlite:$tam/hopviec.sqlite");
+$hv->prepare("INSERT INTO tasks (id, project_id, title, who, due, status) VALUES ('tthu1', '', ?, 'tuan', ?, 'moi')")->execute(['Gửi báo cáo', $homNay]);
+la('nối mục với việc vừa gửi sang Hộp việc', [200, 404], [goi('POST', "api/muc/{$luuPt[2]['id']}/hop-viec", ['viec' => 'tthu1'])['ma'], goi('POST', "api/muc/{$luuPt[2]['id']}/hop-viec", ['viec' => 'khongco'])['ma']]);
+$truoc = $soMuc();
+goi('POST', 'api/dien-hop-viec');
+la('điền từ Hộp việc không sinh bản thứ hai', 1, (int) CSDL::mot('SELECT COUNT(*) n FROM muc WHERE tieu_de = "Gửi báo cáo"')['n']);
+$hv->exec("UPDATE tasks SET status = 'xong' WHERE id = 'tthu1'");
+goi('POST', 'api/dien-hop-viec');
+la('việc xong bên Hộp việc thì xong bên này', 'xong', goi('GET', "api/muc/{$luuPt[2]['id']}")['d']['trang_thai']);
+goi('POST', 'api/dien-hop-viec/go');
+la('gỡ mục điền sẵn không xoá mục tự ghi', 200, goi('GET', "api/muc/{$luuPt[2]['id']}")['ma']);
 la('xoá khoá thì tắt luôn', [false, false, false], (fn (array $d): array => [$d['co_khoa'], $d['bat'], is_file("$tam/gemini.key")])(goi('POST', 'api/gemini/xoa-khoa')['d']));
+$pt = goi('POST', 'api/phan-tich', ['cau' => 'họp khoa 14h ngày mai; nộp bảng điểm trước 05/01'])['d'];
+la('chưa có khoá thì dùng luật', ['luat', 'Chưa có khoá Gemini.', ['hop', 'thoi_han']], [$pt['nguon'], $pt['ly_do'], array_column($pt['muc'], 'loai')]);
 goi('PATCH', "api/muc/{$tuThu[1]['id']}", ['can_xem_lai' => false, 'phien_ban' => $tuThu[1]['phien_ban']]);
 la('xoá thư giữ mục đã xem', [0, 404, 200], [goi('POST', 'api/thu/xoa')['d']['so_thu'], goi('GET', "api/muc/{$tuThu[0]['id']}")['ma'], goi('GET', "api/muc/{$tuThu[1]['id']}")['ma']]);
 goi('POST', 'api/thu/ngat');

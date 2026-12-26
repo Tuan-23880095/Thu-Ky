@@ -67,6 +67,13 @@ main{max-width:68rem;margin:0 auto;padding:.25rem 1rem 2rem}
 .doan select{width:auto;min-height:2.4rem;padding:.3rem .5rem}
 .doan>button{min-height:2.4rem;padding:.3rem .7rem}
 .ghi .o-ngay{margin-top:.6rem}
+.hai-nut{margin-top:.7rem}
+.hai-nut+p.mo{margin:.4rem 0 0;font-size:.9rem}
+.phan-tich:not(:empty){margin-top:1rem}
+.phan-tich ul.ds>li{grid-template-columns:minmax(0,1fr);gap:.5rem;padding:.9rem 0}
+.phan-tich select{width:auto;max-width:100%}
+.phan-tich .luu-y,.phan-tich .loi{margin:0}
+.phan-tich .da-luu ul{margin:0;padding-left:1.2rem}
 .luu-y{color:var(--sap);font-size:.93rem;margin:.5rem 0 0}
 
 .hai-cot{display:grid;gap:1.75rem;margin-top:1.5rem}

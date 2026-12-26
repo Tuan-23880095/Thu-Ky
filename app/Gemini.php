@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace ThuKy;
 
 /**
- * Phân tích thư trường bằng Gemini API, mặc định tắt. Khoá nằm trong một tệp riêng cạnh config.php, ngoài thư mục web:
+ * Gọi Gemini API: đọc thư trường (mặc định tắt) và đoạn người dùng bấm nhờ phân tích. Khoá nằm trong một tệp riêng cạnh config.php, ngoài thư mục web:
  * không vào CSDL, bản sao lưu, nhật ký lỗi, và không bao giờ trả về trình duyệt.
  */
 final class Gemini
@@ -42,6 +42,11 @@ final class Gemini
             'con' => self::dangBat() ? (int) CSDL::mot('SELECT COUNT(*) AS n FROM thu WHERE ' . self::cho(), [self::tu($c)])['n'] : 0,
             'thang_nay' => $thang ? $c['so'] : 0,
             'usd' => $thang ? round(($c['vao'] * self::GIA[0] + $c['ra'] * self::GIA[1]) / 1e6, 4) : 0];
+    }
+
+    public static function coKhoa(): bool
+    {
+        return is_file(self::tepKhoa());
     }
 
     public static function dangBat(): bool
@@ -173,14 +178,9 @@ final class Gemini
         [$xong, $loi, $vao, $ra] = [0, null, 0, 0];
         foreach ($goi as [$t, $c]) {
             $ma = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
-            $tho = (string) curl_multi_getcontent($c);
-            $chung = self::loiChung($ma, $tho);
-            $d = $chung === null ? json_decode($tho, true) : null;
-            $vao += (int) ($d['usageMetadata']['promptTokenCount'] ?? 0);
-            $ra += (int) ($d['usageMetadata']['candidatesTokenCount'] ?? 0) + (int) ($d['usageMetadata']['thoughtsTokenCount'] ?? 0);
-            $chu = implode('', array_map(fn (array $p): string => ($p['thought'] ?? false) ? '' : (string) ($p['text'] ?? ''), $d['candidates'][0]['content']['parts'] ?? []));
-            $doc = $chu === '' ? null : json_decode($chu, true);
-            if (is_array($doc) && is_string($doc['tom_tat'] ?? null) && trim($doc['tom_tat']) !== '') {
+            [$chung, $doc, $v, $r] = self::boc($c, (string) curl_multi_getcontent($c));
+            [$vao, $ra] = [$vao + $v, $ra + $r];
+            if (is_string($doc['tom_tat'] ?? null) && trim($doc['tom_tat']) !== '') {
                 self::nhan($t, $doc);
                 $xong++;
                 continue;
@@ -191,10 +191,36 @@ final class Gemini
                 CSDL::chay('UPDATE thu SET gemini_lan = LEAST(gemini_lan + 1, 250) WHERE ma = ?', [$t['ma']]);
             }
         }
+        self::congDung($xong, $vao, $ra);
+        self::luuCaiDat(['loi' => $loi]);
+        return $xong;
+    }
+
+    private static function congDung(int $so, int $vao, int $ra): void
+    {
         $cu = self::caiDat();
         $cu = $cu['thang'] === date('Y-m') ? $cu : ['so' => 0, 'vao' => 0, 'ra' => 0];
-        self::luuCaiDat(['loi' => $loi, 'thang' => date('Y-m'), 'so' => $cu['so'] + $xong, 'vao' => $cu['vao'] + $vao, 'ra' => $cu['ra'] + $ra]);
-        return $xong;
+        self::luuCaiDat(['thang' => date('Y-m'), 'so' => $cu['so'] + $so, 'vao' => $cu['vao'] + $vao, 'ra' => $cu['ra'] + $ra]);
+    }
+
+    /** Tách trả lời của Google: lỗi chung, JSON đã đọc, số token gửi và nhận. */
+    private static function boc(\CurlHandle $c, string $tho): array
+    {
+        $loi = self::loiChung((int) curl_getinfo($c, CURLINFO_RESPONSE_CODE), $tho);
+        $d = $loi === null ? json_decode($tho, true) : null;
+        $chu = implode('', array_map(fn (array $p): string => ($p['thought'] ?? false) ? '' : (string) ($p['text'] ?? ''), $d['candidates'][0]['content']['parts'] ?? []));
+        $doc = $chu === '' ? null : json_decode($chu, true);
+        return [$loi, is_array($doc) ? $doc : null, (int) ($d['usageMetadata']['promptTokenCount'] ?? 0),
+            (int) ($d['usageMetadata']['candidatesTokenCount'] ?? 0) + (int) ($d['usageMetadata']['thoughtsTokenCount'] ?? 0)];
+    }
+
+    /** Hỏi một câu ngay khi người dùng bấm nút. @return array{loi:?string, doc:?array} */
+    public static function hoi(array $than): array
+    {
+        $c = self::yeuCau(trim((string) @file_get_contents(self::tepKhoa())), ':generateContent', $than);
+        [$loi, $doc, $vao, $ra] = self::boc($c, (string) curl_exec($c));
+        self::congDung(0, $vao, $ra);
+        return ['loi' => $loi ?? ($doc === null ? 'Gemini trả lời không đúng dạng.' : null), 'doc' => $doc];
     }
 
     private static function yeuCau(#[\SensitiveParameter] string $khoa, string $lenh, ?array $than): \CurlHandle
@@ -270,13 +296,21 @@ final class Gemini
         });
     }
 
+    public static function ngay(mixed $s): ?string
+    {
+        return is_string($s) && preg_match('/^(\d{4})-(\d\d)-(\d\d)$/D', $s, $x) && $s >= '1970' && checkdate((int) $x[2], (int) $x[3], (int) $x[1]) ? $s : null;
+    }
+
+    public static function gio(mixed $s): ?string
+    {
+        return is_string($s) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $s) ? $s : null;
+    }
+
     private static function kiemMuc(array $m, array $t, callable $dong): ?array
     {
-        $ngay = fn (mixed $s): ?string => is_string($s) && preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $s, $x) && checkdate((int) $x[2], (int) $x[3], (int) $x[1]) ? $s : null;
-        $gio = fn (mixed $s): ?string => is_string($s) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $s) ? $s : null;
         $tran = fn (string $s): string => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($s));
         $cau = $dong($m['cau'] ?? null, 600);
-        $n = $ngay($m['ngay'] ?? null);
+        $n = self::ngay($m['ngay'] ?? null);
         // Câu trích phải có thật trong thư, nếu không thì ngày này là Gemini tự nghĩ ra.
         if ($n === null || mb_strlen($tran($cau)) < 6 || !str_contains($tran($t['tieu_de'] . "\n" . $t['noi_dung']), $tran($cau))) {
             return null;
@@ -286,8 +320,8 @@ final class Gemini
             && !preg_match('/(?<!\p{L})(?:thứ|chủ nhật|hôm nay|ngày mai|ngày kia|(?:sáng|trưa|chiều|tối) (?:nay|mai)|cuối (?:tuần|tháng|năm)|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?!\p{L})/iu', $cau)) {
             return null;
         }
-        [$g, $gDen] = [$gio($m['gio'] ?? null), $gio($m['den_gio'] ?? null)];
-        $nDen = $ngay($m['den_ngay'] ?? null) ?? $n;
+        [$g, $gDen] = [self::gio($m['gio'] ?? null), self::gio($m['den_gio'] ?? null)];
+        $nDen = self::ngay($m['den_ngay'] ?? null) ?? $n;
         $dau = $n . ' ' . ($g ?? '00:00') . ':00';
         $cuoi = $g !== null && $gDen !== null ? "$nDen $gDen:00" : ($g === null && $nDen > $n ? "$nDen 00:00:00" : null);
         $cuoi = $cuoi !== null && $cuoi > $dau ? $cuoi : null;
