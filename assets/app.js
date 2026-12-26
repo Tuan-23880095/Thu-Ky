@@ -270,6 +270,7 @@
     if (!chinh) {
       chinh = h('main', { id: 'chinh' });
       app.replaceChildren(h('header.dau', {}, h('img.logo', { src: LOGO, alt: 'Logo hoa sen đọng sương' }), h('strong', {}, 'Thu Ký'),
+        h('a.ve', { href: '/' }, '‹ Hộp việc'),
         h('nav.chinh', { 'aria-label': 'Màn hình' }, TRANG.map(([d, t]) => h('a', { href: '#/' + d, 'data-d': d }, t)))), chinh);
     }
     for (const a of app.querySelectorAll('nav.chinh a')) {
@@ -301,7 +302,7 @@
     h('img.logo', { src: LOGO, alt: 'Logo hoa sen đọng sương' }), h('h1', {}, 'Thu Ký'),
     h('input', { type: 'text', autocomplete: 'username', value: 'thu-ky', className: 'an', readOnly: true, tabIndex: -1, 'aria-hidden': 'true' }),
     h('label.o', {}, maLienKet ? 'Mật khẩu mới, ít nhất 10 ký tự' : 'Mật khẩu', mk),
-    lai && h('label.o', {}, 'Nhập lại mật khẩu', lai), loi, nut));
+    lai && h('label.o', {}, 'Nhập lại mật khẩu', lai), loi, nut, h('a.ve', { href: '/' }, '‹ Hộp việc')));
     document.title = 'Đăng nhập · Thu Ký';
     mk.focus();
   }
