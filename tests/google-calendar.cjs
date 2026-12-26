@@ -26,17 +26,21 @@ function taoLich(ten) {
   tatCaLich[id] = l;
   return l;
 }
+const guiDi = [];
+const lichRieng = { getId: () => 'day@x', getName: () => 'giang day', getEvents: () => suKienRieng };
+let suKienRieng = [];
+const fmt = (d, tz, dang) => { const s = new Date(d.getTime() + 7 * 36e5).toISOString(); return dang === 'yyyy-MM-dd' ? s.slice(0, 10) : s.slice(0, 16).replace('T', ' '); };
 const moiTruong = {
   console: { log() {} }, Date, JSON, Array, Object, Number, String, Error,
-  UrlFetchApp: { fetch: (u, o) => { dauGui = o.headers; return { getResponseCode: () => ma, getContentText: () => JSON.stringify(traLoi) }; } },
+  UrlFetchApp: { fetch: (u, o) => { if (o.method === 'post') { assert(u.endsWith('/api/google/su-kien')); guiDi.push(JSON.parse(o.payload)); return { getResponseCode: () => ma }; } dauGui = o.headers; return { getResponseCode: () => ma, getContentText: () => JSON.stringify(traLoi) }; } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in thuocTinh ? thuocTinh[k] : null), setProperty: (k, v) => { thuocTinh[k] = v; }, setProperties: (o) => Object.assign(thuocTinh, o), deleteProperty: (k) => { delete thuocTinh[k]; }, deleteAllProperties: () => { for (const k in thuocTinh) delete thuocTinh[k]; } }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   ScriptApp: { getProjectTriggers: () => hen.slice(), deleteTrigger: (t) => { hen = hen.filter((x) => x !== t); }, newTrigger: (f) => ({ timeBased: () => ({ everyMinutes: (n) => { assert([1, 5, 10, 15, 30].includes(n)); return { create: () => hen.push({ getHandlerFunction: () => f }) }; } }) }) },
-  CalendarApp: { getCalendarById: (id) => tatCaLich[id] || null, createCalendar: taoLich },
-  Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' }, Utilities: { parseDate: (s) => ngay(s) },
+  CalendarApp: { getCalendarById: (id) => tatCaLich[id] || null, createCalendar: taoLich, getAllCalendars: () => [...Object.values(tatCaLich), lichRieng], GuestStatus: { NO: 'NO' } },
+  Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' }, Utilities: { parseDate: (s) => ngay(s), formatDate: fmt, base64Encode: String, computeDigest: (a, s) => s, DigestAlgorithm: {}, Charset: {} },
 };
 vm.createContext(moiTruong);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../app/google-calendar.gs'), 'utf8').replace('{{KHOA}}', 'khoa-thu'), moiTruong);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../app/google-calendar.gs'), 'utf8').replace('{{KHOA}}', 'khoa-thu').replace('{{DIA_CHI}}', 'https://x/api/google/muc'), moiTruong);
 
 const sk = (m, bam, them = {}) => ({ ma: m, bam, tieu_de: m, mo_ta: '', ca_ngay: false, bat_dau: '2027-01-05T09:00:00+07:00', ket_thuc: '2027-01-05T10:00:00+07:00', nhac: [30], ...them });
 const goiVe = (ds, bam) => { traLoi = { kieu: 'thu-ky-lich', tu: '2026-11-26', den: '2028-01-30', bam, su_kien: ds }; };
@@ -70,6 +74,17 @@ const con = lich.ds.length;
 ma = 500; assert.throws(() => moiTruong.dongBo()); ma = 200;
 traLoi = { loi: 'x' }; assert.throws(() => moiTruong.dongBo());
 assert.strictEqual(lich.ds.length, con, 'máy chủ lỗi thì lịch còn nguyên');
+// Chép sự kiện từ các lịch khác
+assert.deepStrictEqual(guiDi.splice(0, 1) && guiDi, [{ lich: [{ id: 'day@x', ten: 'giang day' }] }], 'chưa chọn thì chỉ gửi tên lịch, mỗi lần cài đặt một lần, không kể lịch Thu Ký');
+const skR = (ma, a, b, them = {}) => ({ getId: () => ma, getTitle: () => ma, getLocation: () => '', getMyStatus: () => 'YES', isRecurringEvent: () => false, isAllDayEvent: () => false, getStartTime: () => new Date(a), getEndTime: () => new Date(b), ...them });
+suKienRieng = [skR('mot', '2027-01-05T00:30:00Z', '2027-01-05T02:30:00Z'), skR('lap', '2027-01-06T00:30:00Z', '2027-01-06T02:30:00Z', { isRecurringEvent: () => true }), skR('tuChoi', 0, 1, { getMyStatus: () => 'NO' }),
+  skR('caNgay', 0, 1, { isAllDayEvent: () => true, getAllDayStartDate: () => ngay('2027-01-08'), getAllDayEndDate: () => ngay('2027-01-10') })];
+goiVe([sk('a', '2')], 'v4'); traLoi.lich_chep = ['day@x'];
+moiTruong.dongBo(); moiTruong.dongBo();
+assert.strictEqual(guiDi.length, 2, 'không đổi thì không gửi lại');
+assert.deepStrictEqual(guiDi[1].su_kien.map((s) => [s.ma, s.ca_ngay, s.bat_dau, s.ket_thuc]), [['mot', false, '2027-01-05 07:30', '2027-01-05 09:30'], ['lap@2027-01-06 07:30', false, '2027-01-06 07:30', '2027-01-06 09:30'], ['caNgay', true, '2027-01-08', '2027-01-09']]);
+traLoi.lich_chep = []; moiTruong.dongBo(); moiTruong.dongBo();
+assert.deepStrictEqual([guiDi.length, guiDi[2].su_kien, 'su_kien' in guiDi[3]], [4, [], false], 'bỏ chọn thì gửi danh sách rỗng một lần');
 moiTruong.goBo();
 assert.strictEqual(Object.keys(tatCaLich).length + hen.length, 0);
 console.log('Đạt phép thử tập lệnh Google Calendar');

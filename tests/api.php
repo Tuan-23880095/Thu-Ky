@@ -215,7 +215,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [10, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [11, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -258,6 +258,7 @@ $g2 = $moiGhi('nộp B', ['loai' => 'thoi_han', 'han' => $ngay('+10 days'), 'ca_
 $g3 = $moiGhi('khám bệnh kín 9h ngày mai', ['rieng_tu' => true]);
 $g5 = $moiGhi('dự án kín', ['loai' => 'du_an', 'bat_dau' => $ngay('+1 day'), 'ket_thuc' => $ngay('+9 days'), 'rieng_tu' => true]);
 $g6 = $moiGhi('họp D 9h ngày mai', ['du_an_id' => $g5['id']]);
+$g7 = $moiGhi('dự án dài', ['loai' => 'du_an', 'bat_dau' => $ngay('-3 days'), 'ket_thuc' => $ngay('+20 days')]);
 $g4 = $moiGhi('nộp C', ['loai' => 'thoi_han', 'han' => $ngay('+10 days') . ' 17:00', 'ca_ngay' => false]);
 $cookieGiu = $cookie;
 $cookie = '';
@@ -271,6 +272,8 @@ la('hạn cả ngày nhắc 8 giờ sáng trước 1 và 3 ngày', [$ngay('+10 d
 la('hạn có giờ', [30, 1980, 4860], $sk["muc-{$g4['id']}"]['nhac']);
 la('mục riêng tư không lộ nội dung', [false, 'Việc riêng'], [str_contains($l['tho'], 'bệnh'), $sk["muc-{$g3['id']}"]['tieu_de']]);
 la('tên dự án riêng tư không lộ qua mục con', [false, true], [str_contains($l['tho'], 'kín'), isset($sk["muc-{$g6['id']}"])]);
+la('dự án dài chỉ sang ngày kết thúc', [$ngay('+20 days'), $ngay('+21 days'), [960, 3840], 'Kết thúc: Dự án dài'],
+    array_map(fn (string $k): mixed => $sk["muc-{$g7['id']}"][$k], ['bat_dau', 'ket_thuc', 'nhac', 'tieu_de']));
 la('việc đã làm không sang lịch', false, str_contains($l['tho'], 'Ghi tiếp'));
 la('khoá không mở được phần khác', 401, (function () use ($khoaG): int {
     global $cookie;
@@ -389,6 +392,95 @@ exec('NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 python3 ' . escapeshellarg(__DIR__ .
 la('trạm Python: ' . ($maTram === 0 ? 'đạt' : implode("\n", $ra)), 0, $maTram);
 la('trả lời của trạm lên trang', ['xong', 'Xin chào'], (fn (array $h): array => [$h['trang_thai'], $h['tra_loi']])(goi('GET', 'api/co-van')['d']['hoi'][0]));
 la('khoá trạm cũ mất hiệu lực', 401, $tram($khoaT, 'lay', [])['ma']);
+
+// Điền sẵn từ Hộp việc và OPPM
+$hv = new PDO("sqlite:$tam/hopviec.sqlite");
+$hv->exec('DROP TABLE projects; DROP TABLE tasks; CREATE TABLE projects (id TEXT, name TEXT, due TEXT, status TEXT, created_at TEXT); CREATE TABLE tasks (id TEXT, project_id TEXT, title TEXT, who TEXT, due TEXT, status TEXT); CREATE TABLE oppm (project_id TEXT, plan TEXT)');
+$hv->exec("INSERT INTO projects VALUES ('p1', 'Đề tài gỗ', '2027-02-28', 'mo', '2026-12-20 08:00:00'), ('p2', 'Xong rồi', '2026-12-01', 'xong', '2026-11-01'), ('p3', 'Không hạn', '', 'mo', '2026-11-01')");
+$hv->exec("INSERT INTO tasks VALUES ('t1', 'p1', 'Cắt thử', 'tuan', '2027-01-06', 'moi'), ('t2', 'p1', 'Đã xong từ trước', 'tuan', '2026-12-10', 'xong'), ('t3', '', 'Việc lẻ', 'claude', '2027-01-07', 'chan'), ('t4', '', 'Hạn lạ', 'claude', '2027-01-07 10:00', 'moi')");
+$plan = ['start' => '2026-12-28', 'weeks' => 9, 'rows' => [
+    ['id' => 'r1', 'title' => 'Bộ mẫu', 'weeks' => [1, 2, 3], 'milestones' => [['week' => 2, 'label' => 'trùng việc']], 'taskIds' => ['t1'], 'done' => false],
+    ['id' => 'r2', 'title' => 'Hồ sơ', 'weeks' => [2], 'milestones' => [['week' => 2, 'label' => '05→08/01']], 'taskIds' => [], 'done' => false],
+    ['id' => 'r3', 'title' => 'Nộp', 'weeks' => [], 'milestones' => [['week' => 9, 'label' => 'nghiệm thu']], 'taskIds' => ['t2'], 'done' => false],
+]];
+$luuPlan = function () use ($hv, &$plan): void {
+    $hv->exec('DELETE FROM oppm');
+    $hv->prepare('INSERT INTO oppm VALUES (?, ?)')->execute(['p1', json_encode($plan)]);
+};
+$luuPlan();
+$muc = function (string $ma): ?array {
+    $n = CSDL::mot('SELECT muc_id FROM nguon_muc WHERE ma = ?', [$ma]);
+    return $n === null || $n['muc_id'] === null ? null : goi('GET', "api/muc/{$n['muc_id']}")['d'];
+};
+la('điền lần đầu', [6, 0, 0], array_values(array_slice(goi('POST', 'api/dien-hop-viec')['d'], 0, 3)));
+la('điền lại không trùng', [0, 0, 0], array_values(array_slice(goi('POST', 'api/dien-hop-viec')['d'], 0, 3)));
+$m = $muc('da:p1');
+la('dự án bắt đầu theo OPPM', ['du_an', '2026-12-28', '2027-02-28'], [$m['loai'], substr($m['bat_dau'], 0, 10), substr($m['ket_thuc'], 0, 10)]);
+la('việc gắn đúng dự án', ['Đề tài gỗ', '2027-01-06', 'hop_viec'], [$muc('viec:t1')['du_an_ten'], substr($muc('viec:t1')['han'], 0, 10), $muc('viec:t1')['nguon']]);
+la('không chép việc đã xong, dự án đóng, hạn sai dạng, mốc trùng việc', [null, null, null, null], [$muc('viec:t2'), $muc('da:p2'), $muc('viec:t4'), $muc('oppm:p1:r1:moc2')]);
+$m = $muc('oppm:p1:r1');
+la('dòng OPPM kéo qua các tuần', ['ke_hoach', '2026-12-28', '2027-01-17'], [$m['loai'], substr($m['bat_dau'], 0, 10), substr($m['ket_thuc'], 0, 10)]);
+la('mốc OPPM lấy ngày trong nhãn', ['Hồ sơ', '2027-01-08 00:00:00', null], [$muc('oppm:p1:r2:moc2')['tieu_de'], $muc('oppm:p1:r2:moc2')['han'], $muc('oppm:p1:r2')]);
+la('mốc không có ngày thì cuối tuần đó, dòng xong thì xong', ['Nộp: nghiệm thu', '2027-02-28 00:00:00', 'xong'], [$muc('oppm:p1:r3:moc9')['tieu_de'], $muc('oppm:p1:r3:moc9')['han'], $muc('oppm:p1:r3:moc9')['trang_thai']]);
+la('mục đã điền không hiện thêm bản chỉ đọc', [], goi('GET', 'api/hop-viec?tu=2026-12-01&den=2027-06-01')['d']['muc']);
+la('phần điền sẵn không tính là đã ghi trong dự án', null, array_column(goi('GET', 'api/du-an')['d'], 'lan_cuoi', 'id')[$muc('da:p1')['id']]);
+
+$t1 = $muc('viec:t1');
+goi('PATCH', "api/muc/{$t1['id']}", ['tieu_de' => 'Cắt thử tại xưởng', 'phien_ban' => $t1['phien_ban']]);
+goi('DELETE', 'api/muc/' . $muc('viec:t3')['id']);
+$hv->exec("UPDATE tasks SET title = 'Cắt thử lần 2', due = '2027-01-09' WHERE id = 't1'; UPDATE tasks SET title = 'Việc lẻ đổi tên' WHERE id = 't3'; UPDATE projects SET name = 'Đề tài gỗ 2027' WHERE id = 'p1'");
+$plan['rows'][0]['weeks'] = [2, 3];
+array_splice($plan['rows'], 1, 1);
+$luuPlan();
+$r = goi('POST', 'api/dien-hop-viec')['d'];
+$t1 = $muc('viec:t1');
+la('giữ tên đã sửa, ngày chưa sửa thì theo nguồn', ['Cắt thử tại xưởng', '2027-01-09 00:00:00'], [$t1['tieu_de'], $t1['han']]);
+la('mục chưa sửa thì theo nguồn', ['Đề tài gỗ 2027', '2027-01-04 00:00:00'], [$muc('da:p1')['tieu_de'], $muc('oppm:p1:r1')['bat_dau']]);
+la('dòng OPPM bị bỏ thì mục chưa sửa cũng bỏ', [null, true], [$muc('oppm:p1:r2:moc2'), $r['bo'] >= 1]);
+CSDL::chay('UPDATE muc SET xoa_luc = NOW() - INTERVAL 40 DAY WHERE id = (SELECT muc_id FROM nguon_muc WHERE ma = "viec:t3")');
+ThuKy\KhoMuc::donThungRac();
+goi('POST', 'api/dien-hop-viec');
+la('mục đã xoá không quay lại, kể cả khi thùng rác đã dọn', null, $muc('viec:t3'));
+$hv->exec("UPDATE tasks SET status = 'xong' WHERE id = 't1'; UPDATE projects SET due = '' WHERE id = 'p1'; DELETE FROM oppm");
+goi('POST', 'api/dien-hop-viec');
+la('việc xong bên kia thì xong bên này', 'xong', $muc('viec:t1')['trang_thai']);
+$soMuc = (int) CSDL::mot('SELECT COUNT(*) n FROM muc')['n'];
+rename("$tam/hopviec.sqlite", "$tam/an.sqlite");
+la('không đọc được Hộp việc thì không mất gì', [503, $soMuc], [goi('POST', 'api/dien-hop-viec')['ma'], (int) CSDL::mot('SELECT COUNT(*) n FROM muc')['n']]);
+rename("$tam/an.sqlite", "$tam/hopviec.sqlite");
+$hv->exec("INSERT INTO tasks VALUES ('t9', '', 'Mới', 'tuan', '2027-01-20', 'moi')");
+goi('POST', 'api/dien-hop-viec');
+goi('POST', 'api/dien-hop-viec/go');
+la('gỡ thì giữ mục đã sửa', [null, 'Cắt thử tại xưởng', null], [$muc('viec:t9'), $muc('viec:t1')['tieu_de'], goi('GET', 'api/dien-hop-viec')['d']['lan_cuoi']]);
+$hv = null;
+
+// Chép từ Google Calendar
+preg_match("/KHOA = '([0-9a-f]{64})'/", goi('POST', 'api/google/tao')['d']['tap_lenh'], $m);
+$khoaG = $m[1];
+$nap = fn (array $d, ?string $k = null): array => goi('POST', 'api/google/su-kien', $d, ['X-Thu-Ky-Khoa' => $k ?? $khoaG, 'Origin' => null]);
+$cacLich = [['id' => 'day@x', 'ten' => 'giang day'], ['id' => 'nha@x', 'ten' => 'Gia đình']];
+$sk = fn (string $ma, string $lich, array $x = []): array => $x + ['ma' => $ma, 'lich' => $lich, 'tieu_de' => "SK $ma", 'ca_ngay' => false, 'bat_dau' => '2027-01-05 07:30', 'ket_thuc' => '2027-01-05 09:30', 'noi' => 'NVC'];
+$goiG = fn (array $ds): array => ['lich' => $cacLich, 'tu' => '2026-12-01', 'den' => '2027-06-01', 'su_kien' => $ds];
+la('khoá sai', 401, $nap([], 'sai')['ma']);
+$nap(['lich' => $cacLich]);
+la('chưa chọn lịch nào', [$cacLich, []], (fn (array $l): array => [$l['ds'], $l['chon']])(goi('GET', 'api/google')['d']['lich']));
+goi('POST', 'api/google/lich', ['chon' => ['day@x', 'la@x']]);
+la('tập lệnh biết lịch đã chọn', ['day@x'], $layGoogle($khoaG)['d']['lich_chep']);
+la('chỉ nhận lịch đã chọn', 2, $nap($goiG([$sk('a', 'day@x'), $sk('b', 'day@x', ['ca_ngay' => true, 'bat_dau' => '2027-01-06', 'ket_thuc' => '2027-01-07']), $sk('c', 'nha@x')]))['d']['them']);
+$a = $muc(sha1("day@x\na"));
+la('sự kiện chép đúng giờ', ['su_kien', 'SK a', '2027-01-05 07:30:00', '2027-01-05 09:30:00', 'google', true], [$a['loai'], $a['tieu_de'], $a['bat_dau'], $a['ket_thuc'], $a['nguon'], str_contains($a['noi_dung'], 'lịch giang day')]);
+la('không gửi ngược sang Google', false, str_contains($layGoogle($khoaG)['tho'], 'SK a'));
+goi('PATCH', "api/muc/{$a['id']}", ['loai' => 'hop', 'phien_ban' => $a['phien_ban']]);
+$r = $nap($goiG([$sk('a', 'day@x', ['tieu_de' => 'Đổi tên'])]))['d'];
+la('sửa ở đây giữ, đổi ở Google theo, huỷ ở Google thì bỏ', ['hop', 'Đổi tên', null, 1], [$muc(sha1("day@x\na"))['loai'], $muc(sha1("day@x\na"))['tieu_de'], $muc(sha1("day@x\nb")), $r['bo']]);
+$nap($goiG([$sk('a', 'day@x'), $sk('cu', 'day@x', ['bat_dau' => '2026-12-02 08:00', 'ket_thuc' => '2026-12-02 09:00'])]));
+$nap(['tu' => '2026-12-10'] + $goiG([$sk('a', 'day@x')]));
+la('sự kiện đã qua khỏi khoảng đọc thì ở lại', 'SK cu', $muc(sha1("day@x\ncu"))['tieu_de']);
+la('sự kiện hỏng bị từ chối cả lượt', 422, $nap($goiG([$sk('a', 'day@x', ['bat_dau' => 'x'])]))['ma']);
+goi('POST', 'api/google/lich', ['chon' => []]);
+$nap($goiG([]));
+la('bỏ chọn thì gỡ phần chưa sửa', [null, 'hop'], [$muc(sha1("day@x\ncu")), $muc(sha1("day@x\na"))['loai']]);
+goi('POST', 'api/google/ngat');
 
 // Khoá khi sai nhiều lần, đổi mật khẩu
 la('đổi mật khẩu', 200, goi('POST', 'api/doi-mat-khau', ['cu' => 'mật khẩu để thử', 'moi' => 'mật khẩu thứ hai'])['ma']);
