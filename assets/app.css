@@ -102,10 +102,13 @@ ul.ds>li:first-child{border-top:0}
 
 .tim{display:grid;gap:.75rem;margin:.9rem 0 1.25rem}
 .the{border-top:1px solid var(--ke);padding:1.25rem 0;display:grid;gap:.8rem;max-width:38rem}
+.the p,.the ol{margin:0}
 .the:first-of-type{border-top:0}
 .dong-loai{display:flex;gap:.5rem;align-items:center}
 .dong-loai input[type=text]{flex:1;min-width:0}
 .dong-loai span{flex:none;font-size:.9rem;color:var(--mo);width:4.5rem}
+
+textarea.ma{font:.85rem/1.5 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto}
 
 dialog{border:1px solid var(--ke);border-radius:14px;background:var(--nen);color:var(--chu);padding:1.1rem;width:min(34rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto}
 dialog::backdrop{background:rgb(16 33 43/.55)}

@@ -28,6 +28,10 @@ final class Api
         $so = count($p);
         $d = $cach === 'GET' ? $_GET : self::than();
 
+        // Tập lệnh trong tài khoản Google dùng khoá riêng, không dùng phiên đăng nhập.
+        if ($duong === 'google/muc' && $cach === 'GET') {
+            return NhacGoogle::muc((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''));
+        }
         // Các địa chỉ không cần đăng nhập.
         if ($so === 1) {
             switch ($lenh) {
@@ -61,6 +65,16 @@ final class Api
                 case 'POST khoi-phuc':
                     return KhoMuc::khoiPhuc($id);
             }
+        }
+        switch ($cach . ' ' . $duong) {
+            case 'GET google':
+                return NhacGoogle::trangThai();
+            case 'POST google/tao':
+                return NhacGoogle::tao();
+            case 'POST google/ngat':
+                return NhacGoogle::ngat();
+            case 'POST google/nhac':
+                return NhacGoogle::datCachNhac($d);
         }
         if ($so === 2 && $lenh === 'GET ngay') {
             return KhoMuc::ngay(KhoMuc::kiemNgay($p[1]));

@@ -22,6 +22,10 @@ Thêm `#nhãn` để gắn nhãn, `@tên-dự-án` để gắn vào dự án, `!
 - `sql/`: các bảng, chạy theo thứ tự và chạy lại được.
 - `assets/`: giao diện JavaScript thuần. Lịch dùng [EventCalendar](https://github.com/vkurko/calendar) (MIT); phông Be Vietnam Pro và Source Serif 4 (OFL).
 
+## Nhắc việc qua Google Calendar
+
+Trong Cài đặt, bấm "Tạo tập lệnh nối" rồi dán vào script.google.com theo hướng dẫn trên trang. Tập lệnh (`app/google-calendar.gs`) chạy trong chính tài khoản Google đó, mỗi 10 phút lấy các mục có ngày giờ và ghi vào một lịch riêng tên Thu Ký kèm lời nhắc. Đồng bộ một chiều; trang không giữ quyền nào của tài khoản Google. Mục riêng tư chỉ hiện là "Việc riêng".
+
 ## Triển khai
 
 Cần PHP 8.3 (pdo_mysql, mbstring, intl, zlib) và MySQL hoặc MariaDB.
@@ -38,6 +42,7 @@ Khôi phục: `php bin/khoi-phuc.php <tệp sao lưu> --dong-y`. Lệnh này t�
 
 ```sh
 php tests/doc-cau.php
+node tests/google-calendar.cjs
 THU_KY_THU_CSDL=thu_ky_thu THU_KY_THU_NGUOI=root THU_KY_THU_MAT_KHAU=... php tests/api.php
 ```
 
