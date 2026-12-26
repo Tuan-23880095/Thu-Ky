@@ -1,0 +1,7 @@
+# Dữ liệu và cấu hình thật không bao giờ nằm trong repo này (repo công khai).
+config.php
+/private/
+/sao-luu/
+*.json.gz
+*.log
+.DS_Store
