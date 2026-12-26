@@ -30,7 +30,7 @@ Trong Cài đặt, bấm "Tạo tập lệnh nối" rồi dán vào script.googl
 
 - `app/thu-truong.gs` chạy trong tài khoản thư với quyền chỉ đọc (`gmail.readonly`, khai trong `app/thu-truong.json`). Mỗi 10 phút nó hỏi trang có việc không. Trang quyết định khi nào lấy: mỗi ngày một lần theo giờ trong Cài đặt, hoặc lấy lùi 12 tháng khi bấm nút. Đứt giữa chừng thì lần sau làm tiếp, thư trùng tự bị bỏ qua.
 - Nội dung lưu dạng Markdown (`app/HtmlMd.php`), chỉ ghi tên tệp đính kèm. Tải tất cả thành một tệp .md trong Cài đặt.
-- `app/DocThu.php` phân loại bằng luật, không gọi AI. Hạn và lịch từ ngày nhận thư trở đi (thư cũ: từ hôm nay trở đi) thành mục trong khay Cần xem lại.
+- `app/DocThu.php` phân loại bằng luật, không gọi AI. `app/Gemini.php` đọc thêm bằng Gemini API, **mặc định tắt**: người dùng dán khoá và bật trong Cài đặt. Khoá nằm trong `gemini.key` cạnh `config.php` (quyền 0600), không vào CSDL, bản sao lưu hay nhật ký lỗi, không trả về trình duyệt. Thời hạn Gemini đưa ra chỉ được nhận khi câu trích có thật trong thư. Gemini lỗi thì kết quả theo luật vẫn còn. Hạn và lịch từ ngày nhận thư trở đi (thư cũ: từ hôm nay trở đi) thành mục trong khay Cần xem lại.
 - Thư không nằm trong bản sao lưu hằng đêm, vì lấy lại được từ hộp thư.
 
 ## Dự án, tổng kết và Hộp việc

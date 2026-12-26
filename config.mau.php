@@ -22,4 +22,6 @@ return [
     // Tệp dữ liệu của Hộp việc, chỉ đọc, để hiện việc có hạn trên lịch. Bỏ dòng này thì tự tìm cạnh public_html;
     // đặt null để tắt.
     // 'hop_viec' => '/đường/dẫn/hopviec-data/hopviec.sqlite',
+
+    // Khoá Gemini không đặt ở đây: dán trong Cài đặt, trang tự giữ ở tệp gemini.key cạnh tệp này.
 ];

@@ -16,6 +16,7 @@ file_put_contents("$tam/config.php", '<?php return ' . var_export([
     'csdl' => ['may' => getenv('THU_KY_THU_MAY') ?: '127.0.0.1', 'cong' => (int) (getenv('THU_KY_THU_CONG') ?: 3306), 'ten' => $csdl,
         'nguoi_dung' => getenv('THU_KY_THU_NGUOI') ?: 'root', 'mat_khau' => getenv('THU_KY_THU_MAT_KHAU') ?: ''],
     'thu_muc_sao_luu' => "$tam/sao-luu", 'so_ban_sao_luu' => 2, 'hop_viec' => "$tam/hopviec.sqlite",
+    'gemini_dia_chi' => 'http://127.0.0.1:' . ($cong + 1),
 ], true) . ';');
 putenv("THU_KY_CAU_HINH=$tam/config.php");
 require __DIR__ . '/../app/KhoiDong.php';
@@ -32,8 +33,40 @@ CSDL::ketNoi()->exec('SET FOREIGN_KEY_CHECKS = 1');
 CSDL::caiDat();
 
 $maychu = proc_open([PHP_BINARY, '-S', "127.0.0.1:$cong", dirname(__DIR__) . '/index.php'], [1 => ['file', "$tam/log", 'w'], 2 => ['file', "$tam/log", 'a']], $ong, dirname(__DIR__));
-register_shutdown_function(function () use ($maychu, $tam): void {
+// Gemini giả: ghi lại từng yêu cầu, trả lời theo tiêu đề thư. Không có gì ra khỏi máy này.
+file_put_contents("$tam/gemini.php", <<<'E'
+<?php
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+$k = $_SERVER['HTTP_X_GOOG_API_KEY'] ?? '';
+$b = json_decode(file_get_contents('php://input'), true);
+file_put_contents(__DIR__ . '/gemini.txt', json_encode(['duong' => $_SERVER['REQUEST_URI'], 'khoa' => $k, 'than' => $b], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+header('Content-Type: application/json');
+if (!str_starts_with($k, 'khoa-dung')) { http_response_code(400); exit(json_encode(['error' => ['message' => "loi $k", 'details' => [['reason' => 'API_KEY_INVALID']]]])); }
+if (is_file(__DIR__ . '/het-tien.txt')) { http_response_code(429); exit('{}'); }
+if ($b === null) { exit('{"name":"x"}'); }
+$chu = $b['contents'][0]['parts'][0]['text'];
+$ngay = fn (int $n): string => date('Y-m-d', strtotime("$n days"));
+$vn = fn (int $n): string => date('d/m/Y', strtotime("+$n days"));
+$m = fn (array $x): array => $x + ['gio' => null, 'den_ngay' => null, 'den_gio' => null];
+$tl = ['tom_tat' => 'Tóm tắt thử <b>', 'can_lam' => '', 'nhom' => 'tin', 'muc' => []];
+if (str_contains($chu, 'Tiêu đề: Hỏng')) { $tl = 'không phải json'; }
+if (str_contains($chu, 'Tiêu đề: Đăng ký đề tài')) {
+    $tl = ['tom_tat' => 'Khoa cần danh sách đề tài.', 'can_lam' => 'Gửi danh sách.', 'nhom' => 'han', 'muc' => [
+        $m(['cau' => 'Danh sách xin gửi về khoa muộn là ' . $vn(12) . ' lúc 16h', 'loai' => 'thoi_han', 'tieu_de' => 'Gửi danh sách đề tài', 'ngay' => $ngay(12), 'gio' => '16:00']),
+        $m(['cau' => 'Câu này không có trong thư', 'loai' => 'hop', 'tieu_de' => 'Bịa', 'ngay' => $ngay(13)]),
+        $m(['cau' => 'Danh sách xin gửi về khoa', 'loai' => 'hop', 'tieu_de' => 'Ngày sai', 'ngay' => '2027-02-31']),
+        $m(['cau' => 'Danh sách xin gửi về khoa', 'loai' => 'hop', 'tieu_de' => 'Quá khứ', 'ngay' => $ngay(-3)]),
+        $m(['cau' => 'Danh sách xin gửi về khoa', 'loai' => 'hop', 'tieu_de' => 'Không nêu ngày', 'ngay' => $ngay(20)])]];
+}
+if (str_contains($chu, 'Tiêu đề: Mời họp bộ môn')) {
+    $tl = ['muc' => [$m(['cau' => 'Họp ngày ' . $vn(6), 'loai' => 'hop', 'tieu_de' => 'Họp bộ môn', 'ngay' => $ngay(6), 'gio' => '09:00', 'den_gio' => '10:30'])], 'nhom' => 'lich'] + $tl;
+}
+echo json_encode(['candidates' => [['content' => ['parts' => [['text' => is_string($tl) ? $tl : json_encode($tl)]]]]], 'usageMetadata' => ['promptTokenCount' => 1000, 'candidatesTokenCount' => 100]]);
+E);
+$gemini = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . ($cong + 1), "$tam/gemini.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $ong2);
+register_shutdown_function(function () use ($maychu, $gemini, $tam): void {
     proc_terminate($maychu);
+    proc_terminate($gemini);
     array_map('unlink', array_merge(glob("$tam/sao-luu/*") ?: [], glob("$tam/*.*") ?: [], glob("$tam/log") ?: []));
     @rmdir("$tam/sao-luu");
     @rmdir($tam);
@@ -559,6 +592,50 @@ $md = goi('GET', 'api/thu/md')['tho'];
 la('tải tệp Markdown', [true, true, true], [str_starts_with($md, "# Thư trường\n\n## "), str_contains($md, 'Tệp đính kèm (không tải về): moi.pdf'), str_contains($md, 'Hội thảo cũ')]);
 la('thư không nằm trong bản sao lưu', false, isset(SaoLuu::duLieu()['bang']['thu']));
 la('thư hỏng bị từ chối', 422, $nap(['kieu' => 'ngay', 'den' => 1, 'thu' => [['ma' => '../x']], 'xong' => true])['ma']);
+
+// Phân tích thư bằng Gemini
+$daGui = fn (): array => array_map(fn (string $s): array => json_decode($s, true), is_file("$tam/gemini.txt") ? file("$tam/gemini.txt") : []);
+$gm = goi('GET', 'api/gemini')['d'];
+la('Gemini mặc định tắt, chưa gửi gì đi', [false, false, []], [$gm['co_khoa'], $gm['bat'], $daGui()]);
+la('chưa có khoá thì không bật được', 422, goi('POST', 'api/gemini/bat', ['bat' => true])['ma']);
+$khoaSai = goi('POST', 'api/gemini/khoa', ['khoa' => 'khoa-sai-1234567890abcdef']);
+la('khoá sai không được lưu, không lộ trong lời báo', [422, false, false], [$khoaSai['ma'], str_contains($khoaSai['tho'], 'khoa-sai'), is_file("$tam/gemini.key")]);
+la('khoá có xuống dòng bị từ chối', 422, goi('POST', 'api/gemini/khoa', ['khoa' => "khoa-dung-1234567890\r\nX: y"])['ma']);
+$khoaGm = 'khoa-dung-1234567890abcdef';
+$luu = goi('POST', 'api/gemini/khoa', ['khoa' => " $khoaGm\n"]);
+la('lưu khoá, quyền 0600, chưa tự bật', [200, true, false, 0600], [$luu['ma'], $luu['d']['co_khoa'], $luu['d']['bat'], fileperms("$tam/gemini.key") & 0777]);
+la('thử khoá không gửi nội dung', [null, null], array_column($daGui(), 'than'));
+$gmMoi = [$thuM('g1', 'Đăng ký đề tài', 'Danh sách xin gửi về khoa muộn là <b>' . $vn(12) . '</b> lúc 16h.'), $thuM('g2', 'Hỏng', 'abc'), $thuM('g3', 'Quà tặng', 'x', ['quang_cao' => true]),
+    $thuM('g4', 'Bài em gửi', 'y', ['da_gui' => true]), $thuM('g5', 'Mời họp bộ môn', 'Họp ngày ' . $vn(6))];
+$nap(['kieu' => 'ngay', 'den' => time(), 'thu' => $gmMoi, 'xong' => true]);
+$nap(['hoi' => true]);
+la('đang tắt thì không gửi thư', 2, count($daGui()));
+la('đang tắt thì không đọc từng thư', 409, goi('POST', 'api/gemini/thu', ['ma' => 'g1'])['ma']);
+$con = goi('POST', 'api/gemini/bat', ['bat' => true])['d']['con'];
+file_put_contents("$tam/het-tien.txt", '');
+$nap(['hoi' => true]);
+$gm = goi('GET', 'api/gemini')['d'];
+la('hết hạn mức thì báo, thư vẫn chờ', [$con, true], [$gm['con'], str_contains($gm['loi'], 'hạn mức')]);
+unlink("$tam/het-tien.txt");
+la('tập lệnh thư vẫn nhận trả lời', 200, $nap(['hoi' => true])['ma']);
+for ($i = 0; $i < 4; $i++) {
+    goi('POST', 'api/gemini/chay');
+}
+$gm = goi('GET', 'api/gemini')['d'];
+la('đọc hết thư chờ, thư hỏng thử ba lần rồi thôi', [0, $con - 1, true, 3], [$gm['con'], $gm['thang_nay'], $gm['usd'] > 0, count(array_filter($daGui(), fn (array $x): bool => str_contains(json_encode($x['than'], JSON_UNESCAPED_UNICODE), 'Tiêu đề: Hỏng'))) - 1]);
+$gui = json_encode($daGui(), JSON_UNESCAPED_UNICODE);
+la('không gửi thư quảng cáo, thư đã gửi, địa chỉ người gửi, thư cũ', [false, false, false, false], array_map(fn (string $s): bool => str_contains($gui, $s), ['Quà tặng', 'Bài em gửi', 'pdt@x.vn', 'Hội thảo cũ']));
+$cacG = array_column(goi('GET', 'api/ngay/' . date('Y-m-d', intdiv($lucT, 1000)))['d']['thu'], null, 'ma');
+la('tóm tắt và nhóm từ Gemini', ["Khoa cần danh sách đề tài.\nCần làm: Gửi danh sách.", 'han', '', false], [$cacG['g1']['tom_tat'], $cacG['g1']['nhom'], $cacG['g2']['tom_tat'], $cacG['g3']['gemini']]);
+$mucG = CSDL::tatCa('SELECT tieu_de, loai, han, bat_dau, ket_thuc, can_xem_lai FROM muc WHERE tieu_de IN ("Gửi danh sách đề tài","Bịa","Ngày sai","Quá khứ","Không nêu ngày","Mời họp bộ môn","Họp bộ môn") ORDER BY tieu_de');
+la('hạn từ Gemini vào khay; câu bịa, câu không nêu ngày, ngày sai, ngày qua bị bỏ; mục cũ được thêm giờ chứ không sinh đôi',
+    [['Gửi danh sách đề tài', $ngay('+12 days') . ' 16:00:00', null], ['Họp bộ môn', $ngay('+6 days') . ' 09:00:00', $ngay('+6 days') . ' 10:30:00']],
+    array_map(fn (array $m): array => [$m['tieu_de'], $m['han'] ?? $m['bat_dau'], $m['ket_thuc']], $mucG));
+la('nhờ đọc một thư cũ', [200, 'Tóm tắt thử <b>'], (fn (array $r): array => [$r['ma'], $r['d']['tom_tat'] ?? null])(goi('POST', 'api/gemini/thu', ['ma' => 'n1'])));
+la('không đọc thư quảng cáo', 404, goi('POST', 'api/gemini/thu', ['ma' => 'g3'])['ma']);
+la('khoá không nằm trong API, bản xuất, CSDL, nhật ký lỗi', [false, false, false, false], array_map(fn (string $s): bool => str_contains($s, $khoaGm),
+    [goi('GET', 'api/gemini')['tho'], goi('GET', 'api/xuat?dang=json')['tho'], json_encode(CSDL::tatCa('SELECT * FROM cai_dat')), (string) file_get_contents("$tam/log")]));
+la('xoá khoá thì tắt luôn', [false, false, false], (fn (array $d): array => [$d['co_khoa'], $d['bat'], is_file("$tam/gemini.key")])(goi('POST', 'api/gemini/xoa-khoa')['d']));
 goi('PATCH', "api/muc/{$tuThu[1]['id']}", ['can_xem_lai' => false, 'phien_ban' => $tuThu[1]['phien_ban']]);
 la('xoá thư giữ mục đã xem', [0, 404, 200], [goi('POST', 'api/thu/xoa')['d']['so_thu'], goi('GET', "api/muc/{$tuThu[0]['id']}")['ma'], goi('GET', "api/muc/{$tuThu[1]['id']}")['ma']]);
 goi('POST', 'api/thu/ngat');
