@@ -464,7 +464,7 @@
           if (luot !== doiManHinh) return;
           cho.replaceChildren(ds.length ? h('ul.du-an', {}, ds.map((d) => h('li', { className: d.trang_thai === 'mo' ? '' : 'xong' },
             h('a.ten', { href: '#/du-an/' + d.id }, d.tieu_de), ...thoiGian(d).filter(Boolean),
-            h('p.mo', {}, d.so_muc ? `${d.so_muc} mục, ${d.con_mo} còn mở. Ghi gần nhất ${ngayNgan(d.lan_cuoi)}.` : 'Chưa có mục nào gắn vào.'))))
+            h('p.mo', {}, d.so_muc ? `${d.so_muc} mục, ${d.con_mo} còn mở. ` + (d.lan_cuoi ? `Ghi gần nhất ${ngayNgan(d.lan_cuoi)}.` : 'Chưa tự ghi gì.') : 'Chưa có mục nào gắn vào.'))))
             : h('p.trong', {}, 'Chưa có dự án. Ở màn hình Hôm nay, gõ ví dụ: từ 04/01 đến 02/05 soạn bài HK2.'));
         } catch (e) { baoLoi(e); }
       };
