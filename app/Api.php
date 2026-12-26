@@ -21,6 +21,10 @@ final class Api
                 NhacGoogle::kiemKhoa((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''));
                 self::tra(DienSan::tuGoogle(self::than(3000000)));
             }
+            if ($duong === 'thu/nap' && $cach === 'POST') {
+                NhacGoogle::kiemKhoa((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''), Thu::TEN);
+                self::tra(Thu::nap(self::than(12000000)));
+            }
             if ($cach !== 'GET') {
                 self::kiemNguon();
             }
@@ -107,6 +111,27 @@ final class Api
                 return DienSan::tuHopViec();
             case 'POST dien-hop-viec/go':
                 return DienSan::goHopViec();
+            case 'POST google/thu-nhac':
+                ThuNhac::dat($d);
+                return NhacGoogle::trangThai();
+            case 'GET thu':
+                return Thu::trangThai();
+            case 'POST thu/tao':
+                return Thu::tao();
+            case 'POST thu/ngat':
+                return Thu::ngat();
+            case 'POST thu/gio':
+                return Thu::datGio($d);
+            case 'POST thu/nam':
+                return Thu::namQua(($d['lay'] ?? null) === true);
+            case 'GET thu/md':
+                header('Content-Type: text/markdown; charset=utf-8');
+                header('Content-Disposition: attachment; filename="thu-truong-' . date('Ymd') . '.md"');
+                header('Cache-Control: no-store');
+                Thu::inMd();
+                exit;
+            case 'POST thu/xoa':
+                return Thu::xoaHet();
             case 'POST google/nhac':
                 return NhacGoogle::datCachNhac($d);
         }

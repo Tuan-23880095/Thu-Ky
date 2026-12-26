@@ -482,6 +482,89 @@ $nap($goiG([]));
 la('bỏ chọn thì gỡ phần chưa sửa', [null, 'hop'], [$muc(sha1("day@x\ncu")), $muc(sha1("day@x\na"))['loai']]);
 goi('POST', 'api/google/ngat');
 
+// Thư nhắc qua Gmail
+$nhacLuc = fn (string $gio): array => array_column(ThuKy\ThuNhac::denGio('https://x/', strtotime($gio)), null, 'ma');
+CSDL::giaoDich(function () use ($nhacLuc, $homNay, $ngay): void {
+    CSDL::chay('DELETE FROM muc');
+    la('không có việc thì không gửi', [[], []], [$nhacLuc('06:35'), $nhacLuc('18:05')]);
+    $them = fn (array $m): int => ThuKy\KhoMuc::themSan($m + ['bat_dau' => null, 'ket_thuc' => null, 'han' => null, 'ca_ngay' => false, 'trang_thai' => 'mo', 'du_an_id' => null], '');
+    $them(['loai' => 'hop', 'tieu_de' => 'Họp nhắc', 'bat_dau' => "$homNay 14:30:00"]);
+    $them(['loai' => 'hop', 'tieu_de' => 'Họp xong', 'bat_dau' => "$homNay 08:00:00", 'trang_thai' => 'xong']);
+    $them(['loai' => 'thoi_han', 'tieu_de' => 'Nộp mai', 'han' => $ngay('+1 day') . ' 17:00:00']);
+    $them(['loai' => 'thoi_han', 'tieu_de' => 'Trễ', 'han' => $ngay('-2 days') . ' 00:00:00', 'ca_ngay' => true]);
+    $kin = $them(['loai' => 'thoi_han', 'tieu_de' => 'chuyện kín', 'han' => $ngay('+1 day') . ' 00:00:00', 'ca_ngay' => true]);
+    CSDL::chay('UPDATE muc SET rieng_tu = 1 WHERE id = ?', [$kin]);
+    $s = $nhacLuc('06:35');
+    la('thư sáng', ["sang:$homNay", true, true, true, false, false], [array_key_first($s), str_ends_with($s["sang:$homNay"]['tieu_de'], ': 1 việc, 1 quá hạn'),
+        str_contains($s["sang:$homNay"]['noi_dung'], "Hôm nay\n- 14:30, Họp nhắc\n"), str_contains($s["sang:$homNay"]['noi_dung'], 'Việc riêng'), str_contains($s["sang:$homNay"]['noi_dung'], 'kín'), str_contains($s["sang:$homNay"]['noi_dung'], 'Họp xong')]);
+    $t = $nhacLuc('18:05');
+    la('thư hạn ngày mai', ["han:$homNay", true, false], [array_key_first($t), str_contains($t["han:$homNay"]['noi_dung'], '- 17:00, Nộp mai'), str_contains($t["han:$homNay"]['noi_dung'], 'Trễ')]);
+    la('chưa tới giờ hoặc trễ quá thì thôi', [[], []], [$nhacLuc('06:20'), $nhacLuc('13:00')]);
+    ThuKy\ThuNhac::dat(['sang' => false, 'gio_sang' => '06:30', 'han' => true, 'gio_han' => '18:00']);
+    la('tắt được', [], $nhacLuc('06:35'));
+    CSDL::ketNoi()->rollBack();
+    CSDL::ketNoi()->beginTransaction();
+});
+la('lưu cách gửi thư nhắc', [200, 422, '07:15'], [goi('POST', 'api/google/thu-nhac', ['sang' => true, 'gio_sang' => '07:15', 'han' => false, 'gio_han' => '18:00'])['ma'], goi('POST', 'api/google/thu-nhac', ['sang' => true])['ma'], goi('GET', 'api/google')['d']['thu_nhac']['gio_sang']]);
+
+// Thư trường
+la('chưa nối', [false, 0, '23:59'], (fn (array $d): array => [$d['da_tao'], $d['so_thu'], $d['gio']])(goi('GET', 'api/thu')['d']));
+$tl = goi('POST', 'api/thu/tao')['d'];
+preg_match("/KHOA = '([0-9a-f]{64})'/", $tl['tap_lenh'], $m);
+$khoaTh = $m[1];
+la('tập lệnh thư chỉ xin quyền đọc', [true, 1], [str_contains($tl['tap_lenh'], "$nguon/thu-ky/api/thu/nap"), preg_match_all('~auth/gmail[.\w]*|mail\.google\.com~', $tl['ke_khai'], $m) && $m[0] === ['auth/gmail.readonly'] ? 1 : 0]);
+$nap = fn (array $d, ?string $k = null): array => goi('POST', 'api/thu/nap', $d, ['X-Thu-Ky-Khoa' => $k ?? $khoaTh, 'Origin' => null]);
+la('khoá Google không nạp được thư', [401, 401], [$nap(['hoi' => true], $khoaG)['ma'], $nap(['hoi' => true], '')['ma']]);
+la('khoá thư không đọc được nhật ký hay lịch', [401, 401], [(function () use ($khoaTh) { global $cookie; $g = $cookie; $cookie = ''; $r = goi('GET', 'api/thu', null, ['X-Thu-Ky-Khoa' => $khoaTh])['ma']; $cookie = $g; return $r; })(), $layGoogle($khoaTh)['ma']]);
+$v = $nap(['hoi' => true, 'hop_thu' => 'thu@x.vn'])['d']['viec'];
+la('lần đầu lấy 7 ngày', ['ngay', true], [$v['kieu'], abs(time() - 7 * 86400 - 7200 - $v['tu']) < 5]);
+$lucT = (time() - 60) * 1000;
+$vn = fn (int $them): string => date('d/m/Y', strtotime("+$them days"));
+$thuM = fn (string $ma, string $td, string $html, array $x = []): array => $x + ['ma' => $ma, 'luong' => "l$ma", 'luc' => $lucT, 'nguoi_gui' => '"Phòng ĐT" <pdt@x.vn>', 'nguoi_nhan' => 'thu@x.vn', 'tieu_de' => $td, 'html' => $html, 'chu' => '', 'dinh_kem' => [], 'da_gui' => false, 'quang_cao' => false];
+$lo = [$thuM('t1', 'Mời họp khoa', '<p>Thời gian: <b>8h30</b> ngày ' . $vn(5) . '</p>', ['dinh_kem' => ['moi.pdf']]), $thuM('t2', 'Nộp minh chứng', 'Hạn chót: ' . $vn(9)), $thuM('t3', 'Em gửi bài', 'hạn nộp ' . $vn(3), ['da_gui' => true]),
+    $thuM('t4', 'Giảm giá', 'Hạn cuối ' . $vn(2), ['quang_cao' => true]), $thuM('t5', "Re: Mời họp khoa", 'Họp ngày ' . $vn(5) . ' nhé', ['luong' => 'lt1'])];
+la('nạp thư', [true, 5], (fn (array $d): array => [$d['tiep'], $d['moi']])($nap(['kieu' => 'ngay', 'den' => $v['den'], 'thu' => $lo, 'xong' => true])['d']));
+la('hôm nay lấy rồi thì thôi', null, $nap(['hoi' => true])['d']['viec']);
+la('nạp lại không trùng', 0, $nap(['kieu' => 'ngay', 'den' => $v['den'], 'thu' => $lo, 'xong' => true])['d']['moi']);
+$ngayThu = goi('GET', 'api/ngay/' . date('Y-m-d', intdiv($lucT, 1000)))['d'];
+$t1 = array_column($ngayThu['thu'], null, 'ma')['t1'];
+la('thư trong trang của ngày', [5, 'lich', 'Phòng ĐT', "Thời gian: **8h30** ngày " . $vn(5), 'moi.pdf', true], [count($ngayThu['thu']), $t1['nhom'], $t1['nguoi'], $t1['noi_dung'], $t1['dinh_kem'], str_ends_with($t1['duong_dan'], '?authuser=thu%40x.vn#all/lt1')]);
+$tuThu = array_values(array_filter($ngayThu['can_xem_lai'], fn (array $m): bool => $m['nguon'] === 'thu'));
+usort($tuThu, fn (array $a, array $b): int => strcmp($a['tieu_de'], $b['tieu_de']));
+la('hạn và lịch thành mục chờ xem lại, thư đã gửi và quảng cáo thì không', [['hop', 'Mời họp khoa', $ngay('+5 days') . ' 08:30:00'], ['thoi_han', 'Nộp minh chứng', $ngay('+9 days') . ' 00:00:00']],
+    array_map(fn (array $m): array => [$m['loai'], $m['tieu_de'], $m['han'] ?? $m['bat_dau']], $tuThu));
+la('mục từ thư sang Google', true, str_contains($layGoogle((function () { preg_match("/KHOA = '([0-9a-f]{64})'/", goi('POST', 'api/google/tao')['d']['tap_lenh'], $m); return $m[1]; })())['tho'], 'Nộp minh chứng'));
+goi('POST', 'api/thu/gio', ['gio' => date('H:i', time() - 60)]);
+CSDL::chay('UPDATE cai_dat SET gia_tri = JSON_SET(gia_tri, "$.ngay_xong", ?) WHERE khoa = "thu"', [time() - 7200]);
+$v = $nap(['hoi' => true])['d']['viec'];
+la('qua giờ hẹn thì lấy tiếp từ lần trước, lùi 2 giờ', ['ngay', true], [$v['kieu'], abs(time() - 14400 - $v['tu']) < 5]);
+$nap(['kieu' => 'ngay', 'den' => $v['den'], 'thu' => [$thuM('t6', 'x', 'y')], 'xong' => false]);
+la('đứt giữa chừng thì làm tiếp từ thư cuối', intdiv($lucT, 1000) - 7200, $nap(['hoi' => true])['d']['viec']['tu']);
+$nap(['kieu' => 'ngay', 'den' => $v['den'], 'thu' => [], 'xong' => true]);
+la('giờ sai', 422, goi('POST', 'api/thu/gio', ['gio' => '25:00'])['ma']);
+la('chưa bấm thì không nhận thư 1 năm', false, $nap(['kieu' => 'nam', 'den' => time(), 'thu' => [$thuM('n0', 'x', 'y')], 'xong' => false])['d']['tiep']);
+goi('POST', 'api/thu/nam', ['lay' => true]);
+$v = $nap(['hoi' => true])['d']['viec'];
+la('bấm nút thì lấy 12 tháng', ['nam', date('Y-m-d', strtotime('-12 months'))], [$v['kieu'], date('Y-m-d', $v['tu'])]);
+$cuT = (time() - 100 * 86400) * 1000;
+$nap(['kieu' => 'nam', 'den' => $v['den'], 'xong' => false, 'thu' => [$thuM('n1', 'Hội thảo cũ', 'Thời gian: 8h ngày ' . date('d/m/Y', intdiv($cuT, 1000) + 5 * 86400), ['luc' => $cuT]), $thuM('n2', 'Hội thảo xa', 'Thời gian: 8h ngày ' . $vn(40), ['luc' => $cuT])]]);
+la('lấy lùi dần', intdiv($cuT, 1000) + 1, $nap(['hoi' => true])['d']['viec']['den']);
+la('thư cũ chỉ đưa vào lịch việc từ hôm nay', [0, 1], array_map(fn (string $t): int => (int) CSDL::mot('SELECT COUNT(*) n FROM muc WHERE tieu_de = ?', [$t])['n'], ['Hội thảo cũ', 'Hội thảo xa']));
+goi('POST', 'api/thu/nam', ['lay' => false]);
+la('bấm Dừng', [null, false], [$nap(['hoi' => true])['d']['viec'], $nap(['kieu' => 'nam', 'den' => 1, 'thu' => [], 'xong' => true])['d']['tiep']]);
+goi('POST', 'api/thu/nam', ['lay' => true]);
+$nap(['kieu' => 'nam', 'den' => $v['den'], 'thu' => [], 'xong' => true]);
+la('xong 1 năm', [true, null], [goi('GET', 'api/thu')['d']['nam']['xong'] !== null, $nap(['hoi' => true])['d']['viec']]);
+$md = goi('GET', 'api/thu/md')['tho'];
+la('tải tệp Markdown', [true, true, true], [str_starts_with($md, "# Thư trường\n\n## "), str_contains($md, 'Tệp đính kèm (không tải về): moi.pdf'), str_contains($md, 'Hội thảo cũ')]);
+la('thư không nằm trong bản sao lưu', false, isset(SaoLuu::duLieu()['bang']['thu']));
+la('thư hỏng bị từ chối', 422, $nap(['kieu' => 'ngay', 'den' => 1, 'thu' => [['ma' => '../x']], 'xong' => true])['ma']);
+goi('PATCH', "api/muc/{$tuThu[1]['id']}", ['can_xem_lai' => false, 'phien_ban' => $tuThu[1]['phien_ban']]);
+la('xoá thư giữ mục đã xem', [0, 404, 200], [goi('POST', 'api/thu/xoa')['d']['so_thu'], goi('GET', "api/muc/{$tuThu[0]['id']}")['ma'], goi('GET', "api/muc/{$tuThu[1]['id']}")['ma']]);
+goi('POST', 'api/thu/ngat');
+la('ngắt thì khoá hết hiệu lực', 401, $nap(['hoi' => true])['ma']);
+goi('POST', 'api/google/ngat');
+
 // Khoá khi sai nhiều lần, đổi mật khẩu
 la('đổi mật khẩu', 200, goi('POST', 'api/doi-mat-khau', ['cu' => 'mật khẩu để thử', 'moi' => 'mật khẩu thứ hai'])['ma']);
 la('máy này vẫn vào', 200, goi('GET', 'api/loai')['ma']);

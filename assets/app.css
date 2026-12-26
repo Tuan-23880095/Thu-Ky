@@ -177,3 +177,7 @@ ul.hoi{margin-top:.8rem}
 details.dai{margin-top:1.5rem}
 details.dai summary{font-weight:600}
 .the h3{margin:1rem 0 .3rem;font-size:1rem}
+details.than>summary{color:inherit}
+details.than>summary .phu{display:flex}
+.the ol li>div{display:grid;gap:.4rem;justify-items:start;margin:.4rem 0 .8rem}
+.the ol textarea.ma{width:100%}

@@ -3,6 +3,7 @@
  * Chạy hàm caiDat MỘT lần. Sau đó tập lệnh tự chạy mỗi 10 phút.
  * Chỉ ghi vào lịch riêng tên "Thu Ký" do chính nó tạo ra. Với các lịch khác, nó gửi tên lịch để chọn trong Cài đặt,
  * và chỉ đọc sự kiện của lịch đã chọn; không bao giờ sửa lịch khác.
+ * Nó cũng gửi thư nhắc việc từ tài khoản này cho chính tài khoản này, không gửi cho ai khác và không đọc hộp thư.
  * Tập lệnh này chứa khoá riêng: không chia sẻ cho người khác.
  */
 var DIA_CHI = '{{DIA_CHI}}';
@@ -30,6 +31,7 @@ function dongBo() {
     if (d.kieu !== 'thu-ky-lich' || !Array.isArray(d.su_kien)) throw new Error('Dữ liệu từ Thu Ký không đúng dạng');
 
     var kho = PropertiesService.getScriptProperties();
+    guiThuNhac(kho, d.thu_nhac || []);
     var lich = layLich(kho);
     chepVao(kho, lich, d.lich_chep || []);
     // Không có gì đổi thì thôi; mỗi 6 giờ vẫn đối chiếu lại một lần.
@@ -63,6 +65,19 @@ function dongBo() {
   } finally {
     khoaChay.releaseLock();
   }
+}
+
+/** Thu Ký đưa lại cùng một thư trong vài giờ; nhớ mã các thư đã gửi để không gửi hai lần. */
+function guiThuNhac(kho, ds) {
+  var daGui = JSON.parse(kho.getProperty('thu_da_gui') || '[]');
+  ds.forEach(function (t) {
+    if (daGui.indexOf(t.ma) >= 0) return;
+    try {
+      MailApp.sendEmail(Session.getEffectiveUser().getEmail(), t.tieu_de, t.noi_dung, { name: 'Thu Ký' });
+      daGui.push(t.ma);
+      kho.setProperty('thu_da_gui', JSON.stringify(daGui.slice(-20)));
+    } catch (e) { console.log('Chưa gửi được thư nhắc: ' + e.message); } // Lịch vẫn phải chạy tiếp; lần sau gửi lại.
+  });
 }
 
 /** Gửi tên các lịch, và sự kiện từ 30 ngày trước tới 180 ngày sau của những lịch đã chọn, sang Thu Ký. */

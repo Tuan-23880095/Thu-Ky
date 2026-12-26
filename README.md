@@ -24,7 +24,14 @@ Thêm `#nhãn` để gắn nhãn, `@tên-dự-án` để gắn vào dự án, `!
 
 ## Nhắc việc qua Google Calendar
 
-Trong Cài đặt, bấm "Tạo tập lệnh nối" rồi dán vào script.google.com theo hướng dẫn trên trang. Tập lệnh (`app/google-calendar.gs`) chạy trong chính tài khoản Google đó, mỗi 10 phút lấy các mục có ngày giờ và ghi vào một lịch riêng tên Thu Ký kèm lời nhắc. Chiều ngược lại, tập lệnh chép sự kiện của những lịch được tích trong Cài đặt vào Thu Ký; không lịch nào được chép nếu chưa tích. Mỗi chiều chỉ ghi vào phần của mình; trang không giữ quyền nào của tài khoản Google. Mục riêng tư chỉ hiện là "Việc riêng".
+Trong Cài đặt, bấm "Tạo tập lệnh nối" rồi dán vào script.google.com theo hướng dẫn trên trang. Tập lệnh (`app/google-calendar.gs`) chạy trong chính tài khoản Google đó, mỗi 10 phút lấy các mục có ngày giờ và ghi vào một lịch riêng tên Thu Ký kèm lời nhắc. Chiều ngược lại, tập lệnh chép sự kiện của những lịch được tích trong Cài đặt vào Thu Ký; không lịch nào được chép nếu chưa tích. Tập lệnh cũng gửi thư nhắc cho chính tài khoản đó: tóm tắt buổi sáng và hạn của ngày mai (`app/ThuNhac.php`), đổi giờ hoặc tắt trong Cài đặt. Mỗi chiều chỉ ghi vào phần của mình; trang không giữ quyền nào của tài khoản Google. Mục riêng tư chỉ hiện là "Việc riêng".
+
+## Thư trường
+
+- `app/thu-truong.gs` chạy trong tài khoản thư với quyền chỉ đọc (`gmail.readonly`, khai trong `app/thu-truong.json`). Mỗi 10 phút nó hỏi trang có việc không. Trang quyết định khi nào lấy: mỗi ngày một lần theo giờ trong Cài đặt, hoặc lấy lùi 12 tháng khi bấm nút. Đứt giữa chừng thì lần sau làm tiếp, thư trùng tự bị bỏ qua.
+- Nội dung lưu dạng Markdown (`app/HtmlMd.php`), chỉ ghi tên tệp đính kèm. Tải tất cả thành một tệp .md trong Cài đặt.
+- `app/DocThu.php` phân loại bằng luật, không gọi AI. Hạn và lịch từ ngày nhận thư trở đi (thư cũ: từ hôm nay trở đi) thành mục trong khay Cần xem lại.
+- Thư không nằm trong bản sao lưu hằng đêm, vì lấy lại được từ hộp thư.
 
 ## Dự án, tổng kết và Hộp việc
 
@@ -58,6 +65,8 @@ Khôi phục: `php bin/khoi-phuc.php <tệp sao lưu> --dong-y`. Lệnh này t�
 ```sh
 php tests/doc-cau.php
 node tests/google-calendar.cjs
+node tests/thu-truong.cjs
+php tests/doc-thu.php
 # cần python3 để thử cả trạm cố vấn
 THU_KY_THU_CSDL=thu_ky_thu THU_KY_THU_NGUOI=root THU_KY_THU_MAT_KHAU=... php tests/api.php
 ```

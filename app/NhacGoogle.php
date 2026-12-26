@@ -6,7 +6,7 @@ namespace ThuKy;
 use DateTimeImmutable;
 
 /**
- * Đưa các mục có ngày giờ sang Google Calendar, một chiều.
+ * Đưa các mục có ngày giờ và thư nhắc việc sang tài khoản Google, một chiều.
  * Một tập lệnh Apps Script chạy trong tài khoản Google của người dùng tự đến lấy danh sách này.
  * Trang không giữ mật khẩu hay quyền nào của tài khoản Google.
  */
@@ -19,17 +19,24 @@ final class NhacGoogle
     public static function trangThai(): array
     {
         $k = CSDL::mot('SELECT tao_luc, lan_cuoi FROM khoa_ngoai WHERE ten = ?', [self::TEN]);
-        return ['da_tao' => $k !== null, 'tao_luc' => $k['tao_luc'] ?? null, 'lan_cuoi' => $k['lan_cuoi'] ?? null, 'nhac' => self::cachNhac(), 'lich' => DienSan::lichGoogle()];
+        return ['da_tao' => $k !== null, 'tao_luc' => $k['tao_luc'] ?? null, 'lan_cuoi' => $k['lan_cuoi'] ?? null, 'nhac' => self::cachNhac(), 'thu_nhac' => ThuNhac::caiDat(), 'lich' => DienSan::lichGoogle()];
     }
 
     /** Tạo khoá mới (khoá cũ mất hiệu lực) và trả về tập lệnh đã điền sẵn khoá. Khoá chỉ hiện một lần. */
     public static function tao(): array
     {
-        $khoa = bin2hex(random_bytes(32));
-        CSDL::chay('REPLACE INTO khoa_ngoai (ten, ma_bam, tao_luc) VALUES (?, ?, NOW())', [self::TEN, hash('sha256', $khoa)]);
+        $khoa = self::khoaMoi(self::TEN);
         $diaChi = rtrim((string) CauHinh::lay('nguon'), '/') . CauHinh::goc() . 'api/google/muc';
         $tl = strtr((string) file_get_contents(__DIR__ . '/google-calendar.gs'), ['{{DIA_CHI}}' => $diaChi, '{{KHOA}}' => $khoa]);
         return self::trangThai() + ['tap_lenh' => $tl];
+    }
+
+    /** Khoá cho một chương trình bên ngoài; máy chủ chỉ giữ bản băm. */
+    public static function khoaMoi(string $ten): string
+    {
+        $khoa = bin2hex(random_bytes(32));
+        CSDL::chay('REPLACE INTO khoa_ngoai (ten, ma_bam, tao_luc) VALUES (?, ?, NOW())', [$ten, hash('sha256', $khoa)]);
+        return $khoa;
     }
 
     public static function ngat(): array
@@ -65,13 +72,13 @@ final class NhacGoogle
         return self::trangThai();
     }
 
-    public static function kiemKhoa(string $khoa): void
+    public static function kiemKhoa(string $khoa, string $ten = self::TEN): void
     {
-        $co = CSDL::mot('SELECT ma_bam FROM khoa_ngoai WHERE ten = ?', [self::TEN]);
+        $co = CSDL::mot('SELECT ma_bam FROM khoa_ngoai WHERE ten = ?', [$ten]);
         if ($co === null || !hash_equals($co['ma_bam'], hash('sha256', $khoa))) {
             throw new LoiYeuCau('Khoá không đúng hoặc đã bị thu hồi.', 401);
         }
-        CSDL::chay('UPDATE khoa_ngoai SET lan_cuoi = NOW() WHERE ten = ?', [self::TEN]);
+        CSDL::chay('UPDATE khoa_ngoai SET lan_cuoi = NOW() WHERE ten = ?', [$ten]);
     }
 
     /** Dành cho tập lệnh: kiểm khoá rồi trả danh sách sự kiện. */
@@ -89,7 +96,7 @@ final class NhacGoogle
                 $ds[] = self::suKien($m, $nhac, $trang);
             }
         }
-        return ['kieu' => 'thu-ky-lich', 'tu' => $tu, 'den' => $den, 'bam' => md5(json_encode($ds, JSON_THROW_ON_ERROR)), 'su_kien' => $ds, 'lich_chep' => DienSan::lichGoogle()['chon']];
+        return ['kieu' => 'thu-ky-lich', 'tu' => $tu, 'den' => $den, 'bam' => md5(json_encode($ds, JSON_THROW_ON_ERROR)), 'su_kien' => $ds, 'lich_chep' => DienSan::lichGoogle()['chon'], 'thu_nhac' => ThuNhac::denGio($trang)];
     }
 
     private static function suKien(array $m, array $nhac, string $trang): array

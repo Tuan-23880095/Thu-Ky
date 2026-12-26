@@ -146,9 +146,16 @@ final class KhoMuc
             // Đã ghi trong ngày này nhưng việc diễn ra vào ngày khác.
             'ghi_cho_ngay_khac' => $goi(CSDL::tatCa(self::CHON . ' WHERE g.ngay = ? AND NOT ' . self::TRONG_KHOANG . $con . ' ORDER BY g.luc, m.id',
                 [$ngay, $sau, $ngay, $ngay, $sau, $ngay, $sau])),
-            'han_toi' => $goi(CSDL::tatCa(self::CHON . ' WHERE l.dang = "han" AND m.trang_thai = "mo" AND m.han < CURDATE() + INTERVAL 15 DAY' . $con . ' ORDER BY m.han, m.id LIMIT 100')),
+            'han_toi' => self::hanToi(),
             'can_xem_lai' => $goi(CSDL::tatCa(self::CHON . ' WHERE m.can_xem_lai = 1' . $con . ' ORDER BY m.id DESC LIMIT 100')),
+            'thu' => Thu::ngay($ngay),
         ];
+    }
+
+    /** Thời hạn còn mở đã trễ hoặc tới trong 14 ngày. */
+    public static function hanToi(): array
+    {
+        return array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE l.dang = "han" AND m.trang_thai = "mo" AND m.han < CURDATE() + INTERVAL 15 DAY AND m.xoa_luc IS NULL ORDER BY m.han, m.id LIMIT 100'));
     }
 
     public static function lich(string $tu, string $den): array

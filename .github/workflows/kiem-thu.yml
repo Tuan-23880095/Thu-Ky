@@ -24,6 +24,8 @@ jobs:
           node --check assets/app.js
       - name: Tập lệnh Google Calendar
         run: node tests/google-calendar.cjs
+      - name: Tập lệnh thư trường và phân loại thư
+        run: node tests/thu-truong.cjs && php tests/doc-thu.php
       - name: Bộ đọc câu
         run: php tests/doc-cau.php
       - name: API, sao lưu và khôi phục
