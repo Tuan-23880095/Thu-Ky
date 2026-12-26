@@ -7,7 +7,7 @@ namespace ThuKy;
 final class SaoLuu
 {
     private const KIEU = 'thu-ky-sao-luu';
-    /** Thứ tự nạp lại. Không có mật khẩu, phiên đăng nhập hay liên kết đặt mật khẩu. */
+    /** Thứ tự nạp lại. Không có mật khẩu, phiên đăng nhập hay liên kết đặt mật khẩu. Thư trường lấy lại được từ hộp thư nên không nằm ở đây. */
     private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat', 'nguon_muc'];
     /** Bảng thêm sau bản đầu tiên: bản sao lưu cũ không có thì giữ nguyên dữ liệu đang có. */
     private const BANG_THEM = ['cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat', 'nguon_muc'];

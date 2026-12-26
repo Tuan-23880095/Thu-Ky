@@ -6,7 +6,7 @@ namespace ThuKy;
 use DateTimeImmutable;
 
 /**
- * Điền sẵn mục từ nơi khác (Hộp việc, OPPM, Google Calendar) rồi để người dùng tự sửa.
+ * Điền sẵn mục từ nơi khác (Hộp việc, OPPM, Google Calendar, thư) rồi để người dùng tự sửa.
  * Điền lại nhiều lần không sinh bản trùng. Phần nào người dùng đã sửa thì giữ nguyên; mục đã xoá không quay lại.
  */
 final class DienSan
@@ -225,6 +225,27 @@ final class DienSan
     private static function laNgay(mixed $s): bool
     {
         return is_string($s) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
+    // ---- Thư ----
+
+    /**
+     * Thêm hạn và lịch đọc được từ một lá thư, để trong khay Cần xem lại. Trả về số mục mới.
+     * $capNhat: thư mới hơn trong cùng chuỗi được đổi giờ của mục cũ. $go: gỡ mọi mục từ thư mà người dùng chưa sửa.
+     */
+    public static function tuThu(array $ds, bool $capNhat = false, bool $go = false): int
+    {
+        $co = array_column(CSDL::tatCa('SELECT ma FROM nguon_muc WHERE nguon = "thu"'), 'ma', 'ma');
+        // Thư sau trong cùng chuỗi không nói giờ thì không được xoá giờ đã biết.
+        $ds = array_filter($ds, fn (array $m): bool => !isset($co[$m['ma']]) || ($capNhat && !$m['ca_ngay']));
+        $them = self::dong('thu', array_values($ds), fn (): bool => $go)['them'];
+        foreach ($ds as $m) {
+            if (!isset($co[$m['ma']])) {
+                CSDL::chay('UPDATE muc SET can_xem_lai = 1, ly_do = ? WHERE id = (SELECT muc_id FROM nguon_muc WHERE nguon = "thu" AND ma = ?)',
+                    [mb_substr(trim('Đọc từ thư. ' . $m['ly_do'], '. '), 0, 200), $m['ma']]);
+            }
+        }
+        return $them;
     }
 
     // ---- Google Calendar ----

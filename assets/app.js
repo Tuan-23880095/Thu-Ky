@@ -161,7 +161,8 @@
   }
   const taiLai = () => { if (lamMoi) lamMoi(); };
 
-  const NGUON = { hop_viec: 'Hộp việc', hop_viec_da: 'Hộp việc', google: 'Google Calendar' };
+  const NGUON = { hop_viec: 'Hộp việc', hop_viec_da: 'Hộp việc', google: 'Google Calendar', thu: 'thư trường' };
+  const NHOM_THU = { han: 'Có thời hạn', lich: 'Có lịch', can_lam: 'Cần trả lời', tin: 'Thông tin', da_gui: 'Đã gửi', quang_cao: 'Quảng cáo' };
 
   function dongMuc(m, { luc = '', ngoai = false, xemLai = false, doi = false } = {}) {
     const quaHan = m.dang === 'han' && m.trang_thai === 'mo' ? cachNgay(homNay(), m.han) : null;
@@ -191,6 +192,19 @@
           h('button', { type: 'button', onclick: () => moMuc(m) }, 'Sửa'))),
       tichDuoc && !xemLai ? h('input', { type: 'checkbox', checked: m.trang_thai === 'xong', ariaLabel: 'Đã xong: ' + m.tieu_de,
         onchange: (e) => suaMuc(m, { trang_thai: e.target.checked ? 'xong' : 'mo' }, e.target.checked ? 'Đã xong' : 'Đã mở lại') }) : null);
+  }
+
+  function dongThu(t, ngay) {
+    return h('li', { 'data-thu': t.ma },
+      h('span.luc', {}, gio(t.luc)),
+      h('details.than', {}, h('summary', {}, h('span', {}, t.tieu_de || '(không tiêu đề)', h('span.phu', {}, h('span', {}, NHOM_THU[t.nhom]), h('span', {}, (t.nhom === 'da_gui' ? 'đến ' : 'từ ') + t.nguoi)))),
+        t.dinh_kem && h('p.mo', {}, 'Tệp đính kèm, xem trong Gmail: ' + t.dinh_kem),
+        h('pre.gui', { tabIndex: 0 }, t.noi_dung || '(không có chữ)'),
+        h('div.hang', {}, h('a', { href: t.duong_dan, target: '_blank', rel: 'noopener' }, 'Mở trong Gmail'),
+          h('button', { type: 'button', onclick: async (e) => {
+            e.target.disabled = true;
+            try { const m = await goi('POST', 'ghi', { cau: (t.tieu_de || 'Thư từ ' + t.nguoi) + `\nThư từ ${t.nguoi}`, ngay }); taiLai(); moMuc(m); } catch (e2) { baoLoi(e2); e.target.disabled = false; }
+          } }, 'Ghi thành mục'))));
   }
 
   async function moMuc(m) {
@@ -321,15 +335,19 @@
         const dai = d.trong_ngay.filter((m) => m.dang === 'khoang' || m.loai === 'ke_hoach');
         const trong = d.trong_ngay.filter((m) => !dai.includes(m));
         const moDai = ds.querySelector('details.dai')?.open;
+        const moThu = new Set([...ds.querySelectorAll('[data-thu] details[open]')].map((x) => x.parentNode.dataset.thu));
+        const moDsThu = ds.querySelector('details.thu')?.open;
         ds.replaceChildren(
           h('div', {},
             khoi('Trong ngày', trong, (m) => dongMuc(m, { luc: lucTrongNgay(m), ngoai: m.dang === 'khoang' }),
               laHomNay ? 'Chưa có gì. Gõ một dòng ở ô trên, ví dụ: họp khoa 14h30 ngày mai.' : 'Ngày này chưa có ghi chép.'),
             khoi('Đã ghi cho ngày khác', d.ghi_cho_ngay_khac, (m) => dongMuc(m, { luc: gio(m.luc), ngoai: true })),
-            dai.length > 0 && h('details.dai', { open: moDai ?? dai.length <= 3 }, h('summary', {}, `Đang chạy (${dai.length})`), h('ul.ds', {}, dai.map((m) => dongMuc(m, { luc: m.dang === 'khoang' ? 'Dự án' : 'Tuần', ngoai: true }))))),
+            dai.length > 0 && h('details.dai', { open: moDai ?? dai.length <= 3 }, h('summary', {}, `Đang chạy (${dai.length})`), h('ul.ds', {}, dai.map((m) => dongMuc(m, { luc: m.dang === 'khoang' ? 'Dự án' : 'Tuần', ngoai: true })))),
+            d.thu.length > 0 && h('details.dai.thu', { open: moDsThu ?? false }, h('summary', {}, `Thư trường (${d.thu.length})`), h('ul.ds', {}, d.thu.map((t) => dongThu(t, ngay))))),
           h('div', {},
             d.can_xem_lai.length ? h('section.khay', {}, h('h2', {}, `Cần xem lại (${d.can_xem_lai.length})`), h('ul.ds', {}, d.can_xem_lai.map((m) => dongMuc(m, { xemLai: true })))) : null,
             khoi('Hạn sắp tới', d.han_toi, (m) => dongMuc(m, { luc: m.han.slice(8, 10) + '/' + m.han.slice(5, 7), ngoai: true, doi: true }), 'Không có hạn nào trong 14 ngày tới.')));
+        for (const x of ds.querySelectorAll('[data-thu]')) if (moThu.has(x.dataset.thu)) x.querySelector('details').open = true;
       } catch (e) {
         baoLoi(e);
         if (luot === doiManHinh && ds.querySelector('.dang-tai')) ds.replaceChildren(h('p', {}, 'Chưa tải được. ', h('button', { onclick: () => lamMoi() }, 'Thử lại')));
@@ -675,6 +693,7 @@
     const rac = h('div');
     const khungGoogle = h('div.the');
     const khungHopViec = h('div.the');
+    const khungThu = h('div.the');
     const khungTram = h('div.the', { id: 'tram' });
     const capNhatLoai = async (cach, duong, d) => { try { loai = await goi(cach, duong, d); veLoai(); return true; } catch (e) { baoLoi(e); veLoai(); return false; } };
     const veLoai = () => {
@@ -694,9 +713,9 @@
     const moi = h('input', { type: 'password', autocomplete: 'new-password', required: true, minLength: 10 });
     const loiMk = h('p.loi', { role: 'alert' });
     khung('cai-dat', h('h1', {}, 'Cài đặt'), khungLoai,
-      h('div.the', {}, h('h2', {}, 'Tải dữ liệu về'), h('p', {}, 'JSON chứa đầy đủ và khôi phục lại được. HTML để đọc và in.'),
+      h('div.the', {}, h('h2', {}, 'Tải dữ liệu về'), h('p', {}, 'JSON chứa đầy đủ và khôi phục lại được. HTML để đọc và in. Thư trường tải riêng ở mục Thư trường.'),
         h('div.hang', {}, h('a', { href: GOC + 'api/xuat?dang=json', download: '' }, 'Tải JSON'), h('a', { href: GOC + 'api/xuat?dang=html', download: '' }, 'Tải HTML'))),
-      khungHopViec, khungGoogle, khungTram,
+      khungHopViec, khungGoogle, khungThu, khungTram,
       h('div.the', {}, h('h2', {}, 'Thùng rác'), h('p', {}, 'Mục đã xoá được giữ 30 ngày.'), rac),
       h('form.the', { onsubmit: async (e) => {
         e.preventDefault(); loiMk.textContent = '';
@@ -710,6 +729,7 @@
         loai = l; veLoai();
         if (!khungGoogle.querySelector('textarea')) goi('GET', 'google').then((d) => veGoogle(khungGoogle, d), baoLoi);
         goi('GET', 'dien-hop-viec').then((d) => veHopViec(khungHopViec, d), baoLoi);
+        if (!khungThu.querySelector('ol')) goi('GET', 'thu').then((d) => veThu(khungThu, d, () => luot === doiManHinh), baoLoi);
         if (!khungTram.querySelector('ol')) goi('GET', 'co-van/tram').then((d) => veTram(khungTram, d), baoLoi);
         rac.replaceChildren(ds.length ? h('ul.ds', {}, ds.map((m) => h('li', {}, h('span.luc', {}, m.xoa_luc.slice(8, 10) + '/' + m.xoa_luc.slice(5, 7)), h('span.than', {}, m.tieu_de),
           h('button', { onclick: () => goi('POST', `muc/${m.id}/khoi-phuc`).then(() => { thongBao('Đã khôi phục'); taiLai(); }, baoLoi) }, 'Khôi phục')))) : h('p.trong', {}, 'Thùng rác trống.'));
@@ -745,6 +765,20 @@
     o, h('button', { type: 'submit' }, 'Lưu lịch đã chọn'));
   }
 
+  function veThuNhac(t) {
+    const dong = (k, chu) => {
+      const bat = h('input', { type: 'checkbox', checked: t[k] });
+      const luc = h('input', { type: 'time', value: t['gio_' + k], required: true, ariaLabel: 'Giờ gửi: ' + chu });
+      return { el: h('div.hang', {}, h('label.tich', {}, bat, chu), luc), doc: () => ({ [k]: bat.checked, ['gio_' + k]: luc.value }) };
+    };
+    const [a, b] = [dong('sang', 'Tóm tắt việc trong ngày'), dong('han', 'Hạn của ngày mai, gửi hôm trước')];
+    return h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await goi('POST', 'google/thu-nhac', { ...a.doc(), ...b.doc() }); thongBao('Đã lưu thư nhắc'); } catch (e2) { baoLoi(e2); }
+    } }, h('h3', {}, 'Thư nhắc vào Gmail'),
+    h('p.mo', {}, 'Gửi vào chính tài khoản đang nối, chỉ khi có việc. Nối từ trước thì cần tạo lại và dán lại tập lệnh một lần.'), a.el, b.el, h('button', { type: 'submit' }, 'Lưu thư nhắc'));
+  }
+
   function veGoogle(khung, d) {
     const lam = (duong, than, chu) => async () => {
       try { veGoogle(khung, await goi('POST', duong, than ? than() : {})); if (chu) thongBao(chu); } catch (e) { baoLoi(e); }
@@ -756,7 +790,7 @@
       : !d.da_tao ? 'Chưa nối. Việc có ngày giờ và thời hạn sẽ được đưa sang một lịch riêng tên Thu Ký trong Google Calendar, kèm lời nhắc.'
         : d.lan_cuoi ? `Đang nối. Google lấy dữ liệu lần cuối lúc ${gio(d.lan_cuoi)} ${ngayNgan(d.lan_cuoi)}.`
           : 'Đã tạo tập lệnh nhưng Google chưa lấy dữ liệu lần nào.';
-    khung.replaceChildren(h('h2', {}, 'Nhắc việc qua Google Calendar'), h('p', {}, tinhTrang));
+    khung.replaceChildren(h('h2', {}, 'Nhắc việc qua Google Calendar và Gmail'), h('p', {}, tinhTrang));
     if (d.tap_lenh) {
       const o = h('textarea', { rows: 6, readOnly: true, value: d.tap_lenh, ariaLabel: 'Tập lệnh', className: 'ma' });
       khung.append(h('ol', {},
@@ -775,10 +809,60 @@
       h('form', { className: 'hang', onsubmit: (e) => { e.preventDefault(); lam('google/nhac', () => ({
         phut_truoc: Number(phut.value), ngay_truoc: ngay.value.split(/[^0-9]+/).filter(Boolean).map(Number), gio_nhac: gioNhac.value }), 'Đã lưu cách nhắc')(); } },
       h('label.o', {}, 'Việc có giờ: nhắc trước (phút)', phut), h('label.o', {}, 'Thời hạn: nhắc trước (ngày)', ngay), h('label.o', {}, 'Nhắc hạn vào lúc', gioNhac), h('button', { type: 'submit' }, 'Lưu cách nhắc')),
+      d.da_tao && veThuNhac(d.thu_nhac),
       d.da_tao && veLichGoogle(d.lich),
       h('p.mo', {}, 'Mục riêng tư chỉ hiện là "Việc riêng". Sửa trên Google Calendar không đổi được nhật ký.'),
       h('div.hang', {}, h('button', { className: d.da_tao ? '' : 'chinh', onclick: lam('google/tao') }, d.da_tao ? 'Tạo lại tập lệnh' : 'Tạo tập lệnh nối'),
         d.da_tao && h('button.nguy', { onclick: lam('google/ngat', null, 'Đã ngắt. Lịch Thu Ký trên Google vẫn còn, xoá trong Google Calendar nếu muốn.') }, 'Ngắt'))].filter(Boolean));
+  }
+
+  // ---- Thư trường ----
+
+  let henThu;
+  function veThu(khung, d, conMo) {
+    clearTimeout(henThu);
+    const lam = (duong, than, chu) => async () => {
+      try { veThu(khung, await goi('POST', duong, than), conMo); if (chu) thongBao(chu); } catch (e) { baoLoi(e); }
+    };
+    const luc = (s) => `${gio(s)} ${ngayNgan(s)}`;
+    khung.replaceChildren(h('h2', {}, 'Thư trường'));
+    if (d.tap_lenh) {
+      const oChep = (ten, gt, dong) => {
+        const o = h('textarea.ma', { rows: dong, readOnly: true, value: gt, ariaLabel: ten });
+        return h('div', {}, o, h('button', { type: 'button', onclick: async () => {
+          try { await navigator.clipboard.writeText(gt); thongBao('Đã sao chép ' + ten); } catch { o.focus(); o.select(); thongBao('Đã bôi đen, bấm Ctrl+C để sao chép'); }
+        } }, 'Sao chép ' + ten));
+      };
+      khung.append(h('ol', {},
+        h('li', {}, 'Mở ', h('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener' }, 'dự án mới'), ' bằng đúng tài khoản thư trường. Xem hình tài khoản ở góc phải trên. Đã nối trước đó thì mở lại dự án cũ.'),
+        h('li', {}, 'Bấm bánh răng (Cài đặt dự án) ở cột trái, tích ô hiện tệp appsscript.json, rồi quay lại phần Trình chỉnh sửa.'),
+        h('li', {}, 'Mở tệp appsscript.json, xoá hết chữ có sẵn, dán phần này:', oChep('tệp kê khai', d.ke_khai, 4)),
+        h('li', {}, 'Mở tệp Mã.gs (Code.gs), xoá hết chữ có sẵn, dán phần này rồi lưu cả hai tệp:', oChep('tập lệnh', d.tap_lenh, 6)),
+        h('li', {}, 'Chọn hàm caiDat ở thanh trên cùng, bấm Chạy, rồi cho phép. Quyền xin chỉ là đọc thư.')),
+      h('p.mo', {}, 'Tập lệnh chứa khoá riêng và chỉ hiện một lần. Nếu Google báo quản trị viên đã chặn thì trường không cho phép cách này.'),
+      h('div', {}, h('button', { onclick: () => goi('GET', 'thu').then((x) => veThu(khung, x, conMo), baoLoi) }, 'Đã làm xong')));
+      return;
+    }
+    const oGio = h('input', { type: 'time', value: d.gio, required: true });
+    const nam = d.nam;
+    const dangLay = nam && !nam.xong;
+    khung.append(...[
+      h('p', {}, !d.da_tao ? 'Chưa nối. Mỗi ngày một lần, thư nhận và gửi trong ngày được chép vào nhật ký. Thư có hẹn hoặc thời hạn thì thành mục trên lịch.'
+        : !d.lan_cuoi ? 'Đã tạo tập lệnh nhưng hộp thư chưa nối lần nào.'
+          : `Đang nối, có ${d.so_thu.toLocaleString('vi-VN')} thư.` + (d.ngay_xong ? ` Lấy đủ tới ${luc(d.ngay_xong)}.` : ' Đang lấy thư 7 ngày gần đây.')),
+      d.da_tao && h('form', { className: 'hang', onsubmit: (e) => { e.preventDefault(); lam('thu/gio', { gio: oGio.value }, 'Đã lưu giờ lấy thư')(); } },
+        h('label.o', {}, 'Lấy thư mỗi ngày lúc', oGio), h('button', { type: 'submit' }, 'Lưu giờ')),
+      d.da_tao && h('h3', {}, 'Thư 1 năm qua'),
+      d.da_tao && h('p', { role: 'status' }, dangLay ? `Đang lấy lùi dần, đã tới ${ngayNgan(nam.den)}. Có thể đóng trang này, việc vẫn chạy tiếp.`
+        : nam ? `Đã lấy xong lúc ${luc(nam.xong)}.` : 'Lấy mọi thư 12 tháng gần nhất, lưu dạng Markdown, không tải tệp đính kèm. Chạy theo đợt mỗi 10 phút, hộp thư nhiều có thể mất vài giờ.'),
+      d.da_tao && h('div.hang', {}, dangLay ? h('button', { onclick: lam('thu/nam', { lay: false }, 'Đã dừng. Thư đã lấy vẫn còn.') }, 'Dừng')
+        : h('button', { className: nam ? '' : 'chinh', onclick: lam('thu/nam', { lay: true }, 'Đã nhận. Đợt đầu bắt đầu trong khoảng 10 phút.') }, nam ? 'Lấy lại thư 1 năm' : 'Lấy thư 1 năm qua'),
+      d.so_thu > 0 && h('a', { href: GOC + 'api/thu/md', download: '' }, 'Tải tất cả thành tệp .md')),
+      h('p.mo', {}, 'Phân loại bằng luật viết sẵn trên máy chủ này, thư không gửi cho dịch vụ AI nào. Mục đọc từ thư nằm trong khay Cần xem lại.'),
+      h('div.hang', {}, h('button', { className: d.da_tao ? '' : 'chinh', onclick: lam('thu/tao') }, d.da_tao ? 'Tạo lại tập lệnh' : 'Tạo tập lệnh nối'),
+        d.da_tao && h('button.nguy', { onclick: lam('thu/ngat', {}, 'Đã ngắt. Thư đã lấy vẫn còn.') }, 'Ngắt'),
+        d.so_thu > 0 && h('button.nguy', { onclick: () => { if (window.confirm('Xoá mọi thư đã lấy khỏi Thu Ký? Thư trong Gmail không đổi. Mục đã sửa trên lịch được giữ.')) lam('thu/xoa', {}, 'Đã xoá thư khỏi Thu Ký')(); } }, 'Xoá thư đã lấy'))].filter(Boolean));
+    if (dangLay) henThu = setTimeout(() => { if (conMo()) goi('GET', 'thu').then((x) => conMo() && veThu(khung, x, conMo), baoLoi); }, 30000);
   }
 
   // ---- Cố vấn ----
