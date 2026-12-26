@@ -181,3 +181,6 @@ details.than>summary{color:inherit}
 details.than>summary .phu{display:flex}
 .the ol li>div{display:grid;gap:.4rem;justify-items:start;margin:.4rem 0 .8rem}
 .the ol textarea.ma{width:100%}
+a.ve{display:inline-flex;align-items:center;min-height:2.75rem;white-space:nowrap}
+@media (max-width:51.99rem){header.dau a.ve{margin-left:auto}}
+@media print{a.ve{display:none}}
