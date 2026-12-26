@@ -1,0 +1,32 @@
+name: Kiểm thử
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  kiem-thu:
+    runs-on: ubuntu-latest
+    services:
+      csdl:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: thu
+          MARIADB_DATABASE: thu_ky_thu
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cú pháp PHP và JavaScript
+        run: |
+          find . -name '*.php' -print0 | xargs -0 -n1 php -l
+          node --check assets/app.js
+      - name: Bộ đọc câu
+        run: php tests/doc-cau.php
+      - name: API, sao lưu và khôi phục
+        run: php tests/api.php
+        env:
+          THU_KY_THU_CSDL: thu_ky_thu
+          THU_KY_THU_NGUOI: root
+          THU_KY_THU_MAT_KHAU: thu

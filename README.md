@@ -3,3 +3,42 @@
 Nhật ký công việc cá nhân: gõ một dòng tiếng Việt, trang tự xếp dòng đó vào đúng ngày trên lịch và đúng loại việc.
 
 Repo này công khai và chỉ chứa mã. Nhật ký, mật khẩu và khoá không bao giờ được đưa lên đây.
+
+## Cách ghi
+
+| Gõ | Trang hiểu là |
+|---|---|
+| `họp khoa 14h30 ngày mai` | Họp, ngày mai lúc 14:30 |
+| `hạn 30/12 nộp ma trận đề` | Thời hạn, 30/12 |
+| `từ 04/01 đến 02/05 soạn bài HK2` | Dự án, kéo dài qua các ngày |
+| `chấm xong 25 bài thực tập` | Đã làm, chỉ nằm trong nhật ký |
+
+Thêm `#nhãn` để gắn nhãn, `@tên-dự-án` để gắn vào dự án, `!` để đánh dấu quan trọng. Shift+Enter để viết thêm chi tiết ở các dòng dưới. Câu nào đoán không chắc vẫn được lưu và nằm trong khay Cần xem lại.
+
+## Cấu trúc
+
+- `index.php`: điểm vào duy nhất. `.htaccess` chỉ cho mở trực tiếp `assets/`.
+- `app/DocCau.php`: bộ đọc câu, không gọi AI. `app/KhoMuc.php`: đọc ghi các mục. `app/DangNhap.php`, `app/SaoLuu.php`, `app/Api.php`.
+- `sql/`: các bảng, chạy theo thứ tự và chạy lại được.
+- `assets/`: giao diện JavaScript thuần. Lịch dùng [EventCalendar](https://github.com/vkurko/calendar) (MIT); phông Be Vietnam Pro và Source Serif 4 (OFL).
+
+## Triển khai
+
+Cần PHP 8.3 (pdo_mysql, mbstring, intl, zlib) và MySQL hoặc MariaDB.
+
+1. Đặt mã vào thư mục `thu-ky` của trang web.
+2. Chép `config.mau.php` thành `private/thu-ky/config.php`, nằm **ngoài** thư mục web (cạnh `public_html`), quyền 0600, rồi điền CSDL.
+3. `php bin/cai-dat.php` tạo bảng. Chạy lại sau mỗi lần cập nhật cũng không mất dữ liệu.
+4. `php bin/lien-ket-mat-khau.php` in ra liên kết đặt mật khẩu dùng một lần.
+5. Đặt lịch chạy mỗi đêm: `php bin/sao-luu.php`.
+
+Khôi phục: `php bin/khoi-phuc.php <tệp sao lưu> --dong-y`. Lệnh này tự giữ một bản hiện tại trước khi thay. Bản sao lưu không chứa mật khẩu đăng nhập.
+
+## Kiểm thử
+
+```sh
+php tests/doc-cau.php
+THU_KY_THU_CSDL=thu_ky_thu THU_KY_THU_NGUOI=root THU_KY_THU_MAT_KHAU=... php tests/api.php
+```
+
+Phép thử API xoá mọi bảng trong CSDL được chỉ định, nên tên CSDL đó phải kết thúc bằng `_thu`.

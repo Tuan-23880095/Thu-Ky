@@ -1,0 +1,162 @@
+<?php
+declare(strict_types=1);
+
+namespace ThuKy;
+
+final class Api
+{
+    public static function chay(string $cach, string $duong): never
+    {
+        try {
+            if ($cach !== 'GET') {
+                self::kiemNguon();
+            }
+            self::tra(self::dinhTuyen($cach, $duong));
+        } catch (LoiYeuCau $e) {
+            self::tra(['loi' => $e->getMessage()] + $e->kem, $e->ma);
+        } catch (\Throwable $e) {
+            // Chỉ ghi loại lỗi và vị trí: thông báo gốc có thể chứa nội dung nhật ký.
+            error_log('Thu Ky: ' . $e::class . ' ' . basename($e->getFile()) . ':' . $e->getLine() . ' ma ' . $e->getCode());
+            self::tra(['loi' => 'Máy chủ gặp lỗi. Nội dung chưa được lưu, hãy thử lại.'], 500);
+        }
+    }
+
+    private static function dinhTuyen(string $cach, string $duong): mixed
+    {
+        $p = explode('/', $duong);
+        $lenh = $cach . ' ' . $p[0];
+        $so = count($p);
+        $d = $cach === 'GET' ? $_GET : self::than();
+
+        // Các địa chỉ không cần đăng nhập.
+        if ($so === 1) {
+            switch ($lenh) {
+                case 'GET toi':
+                    return ['da_dang_nhap' => DangNhap::hopLe()];
+                case 'POST dang-nhap':
+                    DangNhap::vao(self::chuoi($d, 'mat_khau'));
+                    return ['ok' => true];
+                case 'POST dat-mat-khau':
+                    DangNhap::datBangLienKet(self::chuoi($d, 'ma'), self::chuoi($d, 'mat_khau'));
+                    return ['ok' => true];
+            }
+        }
+        if (!DangNhap::hopLe()) {
+            throw new LoiYeuCau('Cần đăng nhập.', 401);
+        }
+
+        if ($p[0] === 'muc' && $so >= 2 && ctype_digit($p[1])) {
+            $id = (int) $p[1];
+            $pb = isset($d['phien_ban']) ? (int) $d['phien_ban'] : null;
+            switch ($cach . ' ' . ($p[2] ?? '')) {
+                case 'GET ':
+                    return KhoMuc::mot($id);
+                case 'PATCH ':
+                    return KhoMuc::sua($id, $d, $pb ?? throw new LoiYeuCau('Thiếu phien_ban.', 422));
+                case 'DELETE ':
+                    KhoMuc::xoa($id, $pb);
+                    return ['ok' => true];
+                case 'POST hoan-tac':
+                    return KhoMuc::hoanTac($id);
+                case 'POST khoi-phuc':
+                    return KhoMuc::khoiPhuc($id);
+            }
+        }
+        if ($so === 2 && $lenh === 'GET ngay') {
+            return KhoMuc::ngay(KhoMuc::kiemNgay($p[1]));
+        }
+        if ($so === 2 && $lenh === 'PATCH loai') {
+            KhoMuc::suaLoai($p[1], $d);
+            return KhoMuc::cacLoai();
+        }
+        if ($so === 1) {
+            switch ($lenh) {
+                case 'POST dang-xuat':
+                    DangNhap::ra();
+                    return ['ok' => true];
+                case 'POST doi-mat-khau':
+                    DangNhap::doi(self::chuoi($d, 'cu'), self::chuoi($d, 'moi'));
+                    return ['ok' => true];
+                case 'POST doan':
+                    $cau = self::chuoi($d, 'cau');
+                    return trim($cau) === '' ? null : KhoMuc::doan(mb_substr($cau, 0, 10000), self::ngayHoacRong($d));
+                case 'POST ghi':
+                    return KhoMuc::ghi(self::chuoi($d, 'cau'), self::ngayHoacRong($d), is_array($d['sua'] ?? null) ? $d['sua'] : [],
+                        isset($d['khoa']) ? self::chuoi($d, 'khoa') : null);
+                case 'GET lich':
+                    return KhoMuc::lich(KhoMuc::kiemNgay($d['tu'] ?? null), KhoMuc::kiemNgay($d['den'] ?? null));
+                case 'GET tim':
+                    return KhoMuc::tim(array_filter($d, 'is_string'));
+                case 'GET du-an':
+                    return KhoMuc::duAn();
+                case 'GET thung-rac':
+                    return KhoMuc::thungRac();
+                case 'GET loai':
+                    return KhoMuc::cacLoai();
+                case 'POST loai':
+                    KhoMuc::themLoai($d);
+                    return KhoMuc::cacLoai();
+                case 'GET xuat':
+                    self::xuat(($d['dang'] ?? '') === 'html');
+            }
+        }
+        throw new LoiYeuCau('Không có địa chỉ này.', 404);
+    }
+
+    private static function xuat(bool $html): never
+    {
+        $noiDung = $html ? SaoLuu::html() : SaoLuu::json();
+        header('Content-Type: ' . ($html ? 'text/html' : 'application/json') . '; charset=utf-8');
+        header('Content-Disposition: attachment; filename="thu-ky-' . date('Ymd-Hi') . ($html ? '.html"' : '.json"'));
+        header('Cache-Control: no-store');
+        echo $noiDung;
+        exit;
+    }
+
+    /** Chặn trang khác gửi yêu cầu thay đổi dữ liệu bằng phiên của người dùng. */
+    private static function kiemNguon(): void
+    {
+        $nguon = $_SERVER['HTTP_ORIGIN'] ?? '';
+        if ($nguon !== rtrim((string) CauHinh::lay('nguon'), '/')) {
+            throw new LoiYeuCau('Yêu cầu không đến từ trang Thu Ký.', 403);
+        }
+        if (!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+            throw new LoiYeuCau('Yêu cầu phải ở dạng JSON.', 415);
+        }
+    }
+
+    private static function than(): array
+    {
+        $tho = (string) file_get_contents('php://input', false, null, 0, 200001);
+        if (strlen($tho) > 200000) {
+            throw new LoiYeuCau('Yêu cầu quá lớn.', 413);
+        }
+        $d = $tho === '' ? [] : json_decode($tho, true);
+        if (!is_array($d)) {
+            throw new LoiYeuCau('Yêu cầu không đúng dạng JSON.', 400);
+        }
+        return $d;
+    }
+
+    private static function chuoi(array $d, string $khoa): string
+    {
+        if (!is_string($d[$khoa] ?? null)) {
+            throw new LoiYeuCau("Thiếu $khoa.", 422);
+        }
+        return $d[$khoa];
+    }
+
+    private static function ngayHoacRong(array $d): ?string
+    {
+        return isset($d['ngay']) ? KhoMuc::kiemNgay($d['ngay']) : null;
+    }
+
+    private static function tra(mixed $d, int $ma = 200): never
+    {
+        http_response_code($ma);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
+}
