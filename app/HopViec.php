@@ -46,6 +46,11 @@ final class HopViec
         }
     }
 
+    public static function motViec(string $id): ?array
+    {
+        return self::tatCa()['viec'][$id] ?? null;
+    }
+
     /** @return array{co:bool, muc:list<array>} co = false khi chưa đọc được Hộp việc */
     public static function trongKhoang(string $tu, string $den): array
     {

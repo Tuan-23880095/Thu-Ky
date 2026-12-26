@@ -108,6 +108,16 @@ final class DienSan
         });
     }
 
+    /** Người dùng vừa gửi mục này sang Hộp việc: nhớ mối nối để mỗi đêm không điền thêm bản thứ hai, và việc xong bên kia thì xong bên này. */
+    public static function noiHopViec(int $mucId, string $viecId): void
+    {
+        KhoMuc::mot($mucId);
+        $viec = HopViec::motViec($viecId) ?? throw new LoiYeuCau('Chưa thấy việc này trong Hộp việc.', 404);
+        $ban = ['tieu_de' => $viec['title'], 'loai' => 'thoi_han', 'han' => self::laNgay($viec['due']) ? $viec['due'] : null, 'ca_ngay' => true];
+        // phien_ban 0 không bao giờ khớp: mục do người dùng tự ghi thì "Gỡ các mục chưa sửa" không được xoá.
+        CSDL::chay('INSERT IGNORE INTO nguon_muc (nguon, ma, muc_id, ban_dau, phien_ban, cap_nhat) VALUES ("hop_viec", ?, ?, ?, 0, NOW())', ["viec:$viecId", $mucId, self::json(self::chuan($ban))]);
+    }
+
     public static function trangThaiHopViec(): array
     {
         return ['lan_cuoi' => CSDL::mot('SELECT gia_tri FROM cai_dat WHERE khoa = "dien_hop_viec"')['gia_tri'] ?? null,

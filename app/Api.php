@@ -79,6 +79,9 @@ final class Api
                     return ['ok' => true];
                 case 'POST hoan-tac':
                     return KhoMuc::hoanTac($id);
+                case 'POST hop-viec':
+                    DienSan::noiHopViec($id, self::chuoi($d, 'viec'));
+                    return ['ok' => true];
                 case 'POST khoi-phuc':
                     return KhoMuc::khoiPhuc($id);
             }
@@ -181,6 +184,11 @@ final class Api
                 case 'POST doan':
                     $cau = self::chuoi($d, 'cau');
                     return trim($cau) === '' ? null : KhoMuc::doan(mb_substr($cau, 0, 10000), self::ngayHoacRong($d));
+                case 'POST phan-tich':
+                    return PhanTich::doc(self::chuoi($d, 'cau'), self::ngayHoacRong($d));
+                case 'GET noi-luu':
+                    // Hỏi trước khi hiện kết quả: đoạn có gửi sang Google không, mục lưu xong có sang Google Calendar không.
+                    return ['gemini' => Gemini::coKhoa(), 'google' => (NhacGoogle::trangThai()['lan_cuoi'] ?? null) !== null];
                 case 'POST ghi':
                     return KhoMuc::ghi(self::chuoi($d, 'cau'), self::ngayHoacRong($d), is_array($d['sua'] ?? null) ? $d['sua'] : [],
                         isset($d['khoa']) ? self::chuoi($d, 'khoa') : null);
