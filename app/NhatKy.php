@@ -199,10 +199,18 @@ final class NhatKy
         } while (mb_strlen($chu) > self::TOI_DA_GUI && array_pop($thu) !== null);
         $chu = mb_substr($chu, 0, self::TOI_DA_GUI);
 
+        // Mô hình nhỏ hay viết lan man khi ngày có ít việc, nên định độ dài theo số dòng dữ liệu.
+        $so = count($thu) + count(array_filter(array_merge($dl['ghi'], $dl['lich'], $dl['xong'], $dl['ngay_khac']), $duoc)) + ($nha && $dl['tong_ket'] !== '' ? 3 : 0);
+        $dai = match (true) {
+            $so <= 2 => 'Ngày này rất ít dữ liệu: viết đúng một hoặc hai câu ngắn rồi dừng. Không giải thích là thiếu dữ liệu, không hứa hẹn, không nhận xét thêm.',
+            $so <= 5 => 'Một đoạn, ba đến năm câu. Hết dữ liệu thì dừng.',
+            default => 'Hai đến bốn đoạn, khoảng 100 đến 300 từ.',
+        };
+
         return "Viết một trang nhật ký công việc cho tôi, ngày $thuTrong " . date('d/m/Y', strtotime($ngay)) . ($homNay ? ', viết lúc ' . date('H:i') . '. Ngày chưa kết thúc, việc sau giờ này là việc sắp tới.' : '.') . "\n\n"
             . "CÁCH VIẾT\n"
             . "- Ngôi \"tôi\", tiếng Việt tự nhiên, giọng bình thản như người viết sổ tay cho chính mình. Thành đoạn văn liền mạch, ghi chép, lịch và thư xếp chung đúng theo giờ, không gạch đầu dòng, không tiêu đề, không Markdown.\n"
-            . "- Hai đến bốn đoạn, khoảng 100 đến 300 từ. Dữ liệu ít thì viết vài câu, đừng kéo dài.\n"
+            . "- $dai\n"
             . "- Gộp những việc nhỏ giống nhau, dành chữ cho việc đáng nhớ. Chỉ nêu giờ khi giờ đó quan trọng, như cuộc họp. Kết bằng việc còn dở hoặc cần làm tiếp nếu dữ liệu có nêu.\n\n"
             . "CHỈ VIẾT ĐIỀU CÓ TRONG DỮ LIỆU\n"
             . "- Không thêm cảm xúc, thời tiết, người, nơi chốn, kết quả hay lý do không được ghi. Giữ đúng tên, số và ngày giờ.\n"
