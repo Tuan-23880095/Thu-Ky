@@ -161,7 +161,7 @@
   }
   const taiLai = () => { if (lamMoi) lamMoi(); };
 
-  function dongMuc(m, { luc = '', ngoai = false, xemLai = false } = {}) {
+  function dongMuc(m, { luc = '', ngoai = false, xemLai = false, doi = false } = {}) {
     const quaHan = m.dang === 'han' && m.trang_thai === 'mo' ? cachNgay(homNay(), m.han) : null;
     const tichDuoc = m.dang !== 'ghi_chu';
     const nhieuDong = m.noi_dung.includes('\n') ? m.noi_dung.slice(m.noi_dung.indexOf('\n') + 1).trim() : '';
@@ -173,10 +173,14 @@
           h('span', {}, h('span.cham', { mau: loaiCua(m.loai).mau }), m.loai_ten),
           ngoai && h('span', { className: quaHan !== null && quaHan < 0 ? 'gap' : quaHan !== null && quaHan <= 3 ? 'sap' : '' },
             quaHan !== null && quaHan < 0 ? `quá hạn ${-quaHan} ngày` : moTaLuc(m, m.dang)),
-          m.du_an_ten && h('span', {}, 'Dự án: ' + m.du_an_ten),
+          m.du_an_ten && h('a', { href: '#/du-an/' + m.du_an_id }, m.du_an_ten),
           m.nhan.map((n) => h('span', {}, '#' + n)),
           m.rieng_tu && h('span', {}, 'Riêng tư'),
           m.trang_thai === 'huy' && h('span', {}, 'Đã huỷ')),
+        doi && quaHan !== null && quaHan <= 0 && h('button.chu', { type: 'button', onclick: () => {
+          const mai = congNgay(homNay(), 1);
+          suaMuc(m, { han: mai + (m.ca_ngay ? '' : ' ' + gio(m.han)) }, 'Đã dời sang ngày mai');
+        } }, 'Dời sang ngày mai'),
         nhieuDong && h('p.nd', {}, nhieuDong),
         xemLai && h('p.nd', {}, m.ly_do ? m.ly_do + '. ' : '', 'Đang hiểu là: ' + moTaLuc(m, m.dang) + '.'),
         xemLai && h('div.hang', {},
@@ -243,7 +247,7 @@
 
   // ---- Khung chung ----
 
-  const TRANG = [['ngay', 'Hôm nay'], ['lich', 'Lịch'], ['tim', 'Tìm'], ['cai-dat', 'Cài đặt']];
+  const TRANG = [['ngay', 'Hôm nay'], ['lich', 'Lịch'], ['du-an', 'Dự án'], ['tim', 'Tìm'], ['cai-dat', 'Cài đặt']];
   function khung(dang, ...noiDung) {
     let chinh = document.getElementById('chinh');
     if (!chinh) {
@@ -298,7 +302,7 @@
         h('button.tron', { ariaLabel: 'Ngày trước', title: 'Ngày trước', onclick: () => den(congNgay(ngay, -1)) }, '‹'),
         h('input', { type: 'date', value: ngay, ariaLabel: 'Chọn ngày', onchange: (e) => e.target.value && den(e.target.value) }),
         h('button.tron', { ariaLabel: 'Ngày sau', title: 'Ngày sau', onclick: () => den(congNgay(ngay, 1)) }, '›')),
-      oGhi(ngay, laHomNay), ds);
+      oGhi(ngay, laHomNay), ds, oTongKet('ngay', ngay, luot));
     lamMoi = async () => {
       try {
         const d = await goi('GET', 'ngay/' + ngay);
@@ -317,7 +321,7 @@
             khoi('Đã ghi cho ngày khác', d.ghi_cho_ngay_khac, (m) => dongMuc(m, { luc: gio(m.luc), ngoai: true }))),
           h('div', {},
             d.can_xem_lai.length ? h('section.khay', {}, h('h2', {}, `Cần xem lại (${d.can_xem_lai.length})`), h('ul.ds', {}, d.can_xem_lai.map((m) => dongMuc(m, { xemLai: true })))) : null,
-            khoi('Hạn sắp tới', d.han_toi, (m) => dongMuc(m, { luc: m.han.slice(8, 10) + '/' + m.han.slice(5, 7), ngoai: true }), 'Không có hạn nào trong 14 ngày tới.')));
+            khoi('Hạn sắp tới', d.han_toi, (m) => dongMuc(m, { luc: m.han.slice(8, 10) + '/' + m.han.slice(5, 7), ngoai: true, doi: true }), 'Không có hạn nào trong 14 ngày tới.')));
       } catch (e) {
         baoLoi(e);
         if (luot === doiManHinh && ds.querySelector('.dang-tai')) ds.replaceChildren(h('p', {}, 'Chưa tải được. ', h('button', { onclick: () => lamMoi() }, 'Thử lại')));
@@ -325,6 +329,124 @@
     };
     lamMoi();
   }
+
+  // ---- Tổng kết ----
+
+  /** Ô tổng kết tự lưu khi gõ. ky là 'ngay' hoặc 'tuan'. */
+  function oTongKet(ky, ngay, luot, veThem) {
+    const o = h('textarea', { rows: 5, ariaLabel: 'Tổng kết', placeholder: ky === 'ngay' ? 'Hôm nay làm được gì, còn vướng gì?' : 'Tuần này đi được tới đâu?' });
+    const tt = h('span.mo', { role: 'status' });
+    const nutNhap = h('button', { type: 'button' }, 'Soạn nháp từ ghi chép');
+    let phienBan = 0; let daLuu = ''; let hen; let dang = false; let hong = false;
+    const luu = async () => {
+      clearTimeout(hen);
+      if (dang || hong || o.value.trim() === daLuu) return;
+      dang = true; tt.textContent = 'Đang lưu…';
+      const gui = o.value.trim();
+      try {
+        const d = await goi('PUT', `tong-ket/${ky}/${ngay}`, { noi_dung: gui, phien_ban: phienBan });
+        phienBan = Number(d.phien_ban); daLuu = gui; tt.textContent = 'Đã lưu lúc ' + gio(d.cap_nhat);
+      } catch (e) {
+        hong = e.ma === 409; tt.textContent = 'Chưa lưu được. ' + e.message;
+        if (!hong) hen = setTimeout(() => { if (luot === doiManHinh) luu(); }, 8000);
+      } finally { dang = false; }
+      if (!hong && o.value.trim() !== daLuu && o.value.trim() !== gui) luu();
+    };
+    o.addEventListener('input', () => { tt.textContent = 'Chưa lưu'; clearTimeout(hen); hen = setTimeout(luu, 1200); });
+    o.addEventListener('blur', luu);
+    nutNhap.addEventListener('click', async () => {
+      try {
+        const d = await goi('GET', `tong-ket/${ky}/${ngay}`);
+        if (!d.nhap) { thongBao('Chưa có ghi chép nào để soạn.'); return; }
+        o.value = (o.value.trim() ? o.value.trim() + '\n\n' : '') + d.nhap;
+        o.dispatchEvent(new Event('input'));
+      } catch (e) { baoLoi(e); }
+    });
+    const hop = h('section.tong-ket', {}, h('h2', {}, ky === 'ngay' ? 'Tổng kết ngày' : 'Tổng kết tuần'), o,
+      h('div.hang', {}, nutNhap, ky === 'ngay' && h('a', { href: '#/tuan/' + ngay }, 'Xem cả tuần'), tt));
+    o.disabled = true;
+    goi('GET', `tong-ket/${ky}/${ngay}`).then((d) => {
+      if (luot !== doiManHinh) return;
+      o.value = daLuu = d.noi_dung; phienBan = d.phien_ban; o.disabled = false;
+      if (d.cap_nhat) tt.textContent = `Lưu lúc ${gio(d.cap_nhat)} ${ngayNgan(d.cap_nhat)}`;
+      if (veThem) veThem(d);
+    }, baoLoi);
+    return hop;
+  }
+
+  function manTuan(ngay) {
+    const luot = ++doiManHinh;
+    const sl = h('div.so-lieu', {}, h('p.dang-tai', {}, 'Đang tải…'));
+    const den = (n) => { location.hash = '#/tuan/' + n; };
+    const tieuDe = h('h1', {}, 'Tuần');
+    const ve = (d) => {
+      const s = d.so_lieu;
+      const ngan = (x) => x.slice(8, 10) + '/' + x.slice(5, 7);
+      tieuDe.textContent = `Tuần ${ngan(d.tu_ngay)} đến ${ngan(d.den_ngay)}`;
+      const khoi = (ten, ds) => ds.length > 0 && h('section', {}, h('h2', {}, `${ten} (${ds.length})`), h('ul.gon', {}, ds.map((m) => h('li', {}, h('button.chu', { onclick: () => moMuc(m) }, m.tieu_de)))));
+      const deY = [
+        ...s.du_an_im_lang.map((x) => h('li', {}, h('a', { href: '#/du-an/' + x.id }, x.tieu_de), x.lan_cuoi ? `: chưa ghi gì từ ${ngayNgan(x.lan_cuoi)}` : ': chưa có ghi chép nào')),
+        ...s.ngay_trong.map((x) => h('li', {}, h('a', { href: '#/ngay/' + x }, 'Ghi bù ' + ngayNgan(x)), ': chưa có ghi chép')),
+      ];
+      const ds = [khoi('Đã làm', s.da_lam), khoi('Chưa xong', s.chua_xong), khoi('Sự kiện', s.su_kien), khoi('Quyết định', s.quyet_dinh), khoi('Ý tưởng', s.y_tuong),
+        deY.length > 0 && h('section', {}, h('h2', {}, 'Cần để ý'), h('ul.gon', {}, deY))].filter(Boolean);
+      sl.replaceChildren(...(ds.length ? ds : [h('p.trong', {}, 'Tuần này chưa có ghi chép.')]));
+    };
+    khung('ngay', h('div.dau-ngay', {}, tieuDe,
+      h('button.tron', { ariaLabel: 'Tuần trước', title: 'Tuần trước', onclick: () => den(congNgay(ngay, -7)) }, '‹'),
+      h('button', { onclick: () => den(homNay()) }, 'Tuần này'),
+      h('button.tron', { ariaLabel: 'Tuần sau', title: 'Tuần sau', onclick: () => den(congNgay(ngay, 7)) }, '›')),
+    oTongKet('tuan', ngay, luot, ve), sl);
+    lamMoi = () => goi('GET', 'tong-ket/tuan/' + ngay).then((d) => { if (luot === doiManHinh) ve(d); }, baoLoi);
+  }
+
+  // ---- Dự án ----
+
+  function manDuAn(id) {
+    const luot = ++doiManHinh;
+    const cho = h('div', {}, h('p.dang-tai', {}, 'Đang tải…'));
+    const thoiGian = (d) => {
+      const [a, b, n] = [d.bat_dau, d.ket_thuc, homNay()];
+      const con = cachNgay(n, b);
+      const phan = Math.max(0, Math.min(100, Math.round((cachNgay(a, n) / Math.max(1, cachNgay(a, b))) * 100)));
+      const chu = d.trang_thai !== 'mo' ? (d.trang_thai === 'xong' ? 'Đã xong' : 'Đã huỷ') : cachNgay(n, a) > 0 ? `Bắt đầu sau ${cachNgay(n, a)} ngày` : con < 0 ? `Quá hạn ${-con} ngày` : con === 0 ? 'Kết thúc hôm nay' : `Còn ${con} ngày`;
+      const o = h('div.thanh', { role: 'img', 'aria-label': `Đã qua ${phan}% thời gian` }, h('i'));
+      o.firstChild.style.width = phan + '%';
+      return [h('p.mo', {}, `${ngayNgan(a)} đến ${ngayNgan(b)}. `, h('span', { className: d.trang_thai === 'mo' && con < 0 ? 'gap' : '' }, chu + '.')), d.trang_thai === 'mo' ? o : null];
+    };
+    if (id) {
+      khung('du-an', cho);
+      lamMoi = async () => {
+        try {
+          const { du_an: d, muc } = await goi('GET', 'du-an/' + id);
+          if (luot !== doiManHinh) return;
+          const viec = muc.filter((m) => m.dang !== 'ghi_chu' && m.trang_thai === 'mo').reverse();
+          const qua = muc.filter((m) => !viec.includes(m));
+          const goiTen = DUONG(d.tieu_de);
+          cho.replaceChildren(h('p', {}, h('a', { href: '#/du-an' }, '‹ Mọi dự án')),
+            h('div.dau-ngay', {}, h('h1', {}, d.tieu_de), h('button', { onclick: () => moMuc(d) }, 'Sửa dự án')), ...thoiGian(d).filter(Boolean),
+            h('p.mo', {}, 'Gắn việc vào dự án này: gõ ', h('code', {}, '@' + goiTen), ' ở ô ghi, hoặc mở một mục rồi chọn dự án.'),
+            h('section', {}, h('h2', {}, 'Còn phải làm'), viec.length ? h('ul.ds', {}, viec.map((m) => dongMuc(m, { ngoai: true }))) : h('p.trong', {}, 'Không còn việc nào đang mở.')),
+            h('section', {}, h('h2', {}, 'Đã ghi'), qua.length ? h('ul.ds', {}, qua.map((m) => dongMuc(m, { ngoai: true }))) : h('p.trong', {}, 'Chưa có ghi chép nào gắn vào dự án này.')));
+        } catch (e) { if (e.ma === 404) location.hash = '#/du-an'; baoLoi(e); }
+      };
+    } else {
+      khung('du-an', h('h1', {}, 'Dự án'), cho);
+      lamMoi = async () => {
+        try {
+          const ds = await goi('GET', 'du-an');
+          if (luot !== doiManHinh) return;
+          cho.replaceChildren(ds.length ? h('ul.du-an', {}, ds.map((d) => h('li', { className: d.trang_thai === 'mo' ? '' : 'xong' },
+            h('a.ten', { href: '#/du-an/' + d.id }, d.tieu_de), ...thoiGian(d).filter(Boolean),
+            h('p.mo', {}, d.so_muc ? `${d.so_muc} mục, ${d.con_mo} còn mở. Ghi gần nhất ${ngayNgan(d.lan_cuoi)}.` : 'Chưa có mục nào gắn vào.'))))
+            : h('p.trong', {}, 'Chưa có dự án. Ở màn hình Hôm nay, gõ ví dụ: từ 04/01 đến 02/05 soạn bài HK2.'));
+        } catch (e) { baoLoi(e); }
+      };
+    }
+    lamMoi();
+  }
+  /** Tên dự án viết liền để gõ sau dấu @. */
+  const DUONG = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
   const KHOA_NHAP = 'thu-ky-nhap';
   const nhoNhap = { doc: () => { try { return localStorage.getItem(KHOA_NHAP) || ''; } catch { return ''; } }, ghi: (s) => { try { if (s) localStorage.setItem(KHOA_NHAP, s); else localStorage.removeItem(KHOA_NHAP); } catch { /* chế độ ẩn danh */ } } };
@@ -416,7 +538,11 @@
       h('input', { type: 'checkbox', checked: !lichNho.tat.has(l.ma), onchange: (e) => {
         if (e.target.checked) lichNho.tat.delete(l.ma); else lichNho.tat.add(l.ma);
         lich.refetchEvents();
-      } }), h('span.cham', { mau: l.mau }), l.ten)));
+      } }), h('span.cham', { mau: l.mau }), l.ten)),
+    h('label', {}, h('input', { type: 'checkbox', checked: !lichNho.tat.has(':hop-viec'), onchange: (e) => {
+      if (e.target.checked) lichNho.tat.delete(':hop-viec'); else lichNho.tat.add(':hop-viec');
+      lich.refetchEvents();
+    } }), h('span.cham.vien'), 'Hộp việc'));
     khung('lich', loc, cho);
     const suKien = (m) => {
       const laHan = m.dang === 'han';
@@ -465,20 +591,35 @@
           const ds = await goi('GET', `lich?tu=${chuoiNgay(start)}&den=${chuoiNgay(end)}`);
           return ds.filter((m) => !lichNho.tat.has(m.loai)).map(suKien);
         } catch (e) { baoLoi(e); return []; }
+      } }, { events: async ({ start, end }) => {
+        // Lớp chỉ đọc từ Hộp việc. Không đọc được thì lịch riêng vẫn chạy.
+        if (lichNho.tat.has(':hop-viec')) return [];
+        const d = await goi('GET', `hop-viec?tu=${chuoiNgay(start)}&den=${chuoiNgay(end)}`).catch(() => ({ muc: [] }));
+        return d.muc.map((v) => ({ id: `hv-${v.kieu}-${v.id}`, allDay: true, start: v.han, end: congNgay(v.han, 1), editable: false, startEditable: false, durationEditable: false,
+          title: (v.kieu === 'du_an' ? 'Hộp việc, dự án: ' : 'Hộp việc: ') + v.tieu_de, classNames: ['hop-viec'], extendedProps: { hv: v } }));
       } }],
       // Mốc không có giờ kết thúc chỉ hiện giờ bắt đầu, không hiện giờ kết thúc được thêm để vẽ.
       eventContent: ({ event }) => {
         const m = event.extendedProps.m;
+        if (!m) return { domNodes: [h('div.ec-event-title', {}, event.title)] };
         const t = event.allDay ? '' : `${hai(event.start.getHours())}:${hai(event.start.getMinutes())}` + (m.ket_thuc ? `–${hai(event.end.getHours())}:${hai(event.end.getMinutes())}` : '');
         return { domNodes: [t && h('div.ec-event-time', {}, t), h('div.ec-event-title', {}, event.title)].filter(Boolean) };
       },
-      eventClick: ({ event }) => moMuc(event.extendedProps.m),
+      eventClick: ({ event }) => (event.extendedProps.m ? moMuc(event.extendedProps.m) : moHopViec(event.extendedProps.hv)),
       dateClick: ({ date }) => { location.hash = '#/ngay/' + chuoiNgay(date); },
       eventDrop: doiNgay, eventResize: doiNgay,
       datesSet: ({ view }) => { lichNho.view = view.type; if (lich) lichNho.date = lich.getOption('date'); },
     });
     lamMoi = () => { if (luot === doiManHinh) lich.refetchEvents(); };
     huyManHinh = () => { lichNho.date = lich.getOption('date'); EventCalendar.destroy(lich); };
+  }
+  function moHopViec(v) {
+    const hop = h('dialog', { onclose: () => hop.remove(), 'aria-label': 'Việc từ Hộp việc' }, h('h2', {}, v.tieu_de),
+      h('p', {}, `${v.kieu === 'du_an' ? 'Dự án' : 'Việc'} trong Hộp việc, hạn ${ngayNgan(v.han)}.`, v.nguoi ? ` Giao cho: ${v.nguoi}.` : '', v.du_an ? ` Dự án: ${v.du_an}.` : ''),
+      h('p.mo', {}, 'Chỉ xem ở đây. Muốn sửa thì mở Hộp việc.'),
+      h('div.hang', {}, h('button', { onclick: () => hop.close() }, 'Đóng'), h('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Mở Hộp việc')));
+    document.body.append(hop);
+    hop.showModal();
   }
   function congGio(s) { const d = doc(s); d.setHours(Number(s.slice(11, 13)) + 1, Number(s.slice(14, 16))); return `${chuoiNgay(d)} ${hai(d.getHours())}:${hai(d.getMinutes())}:00`; }
   let huyManHinh = null;
@@ -604,6 +745,8 @@
     if (huyManHinh) { huyManHinh(); huyManHinh = null; }
     for (const d of document.querySelectorAll('dialog')) d.close();
     if (trang === 'lich') manLich();
+    else if (trang === 'du-an') manDuAn(/^\d+$/.test(thamSo || '') ? thamSo : null);
+    else if (trang === 'tuan') manTuan(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
     else if (trang === 'tim') manTim();
     else if (trang === 'cai-dat') manCaiDat();
     else manNgay(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());

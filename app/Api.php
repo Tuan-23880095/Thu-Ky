@@ -79,6 +79,15 @@ final class Api
         if ($so === 2 && $lenh === 'GET ngay') {
             return KhoMuc::ngay(KhoMuc::kiemNgay($p[1]));
         }
+        if ($so === 2 && $lenh === 'GET du-an' && ctype_digit($p[1])) {
+            return KhoMuc::motDuAn((int) $p[1]);
+        }
+        if ($so === 3 && $lenh === 'GET tong-ket') {
+            return TongKet::lay($p[1], $p[2]);
+        }
+        if ($so === 3 && $lenh === 'PUT tong-ket') {
+            return TongKet::luu($p[1], $p[2], self::chuoi($d, 'noi_dung'), (int) ($d['phien_ban'] ?? 0));
+        }
         if ($so === 2 && $lenh === 'PATCH loai') {
             KhoMuc::suaLoai($p[1], $d);
             return KhoMuc::cacLoai();
@@ -99,6 +108,8 @@ final class Api
                         isset($d['khoa']) ? self::chuoi($d, 'khoa') : null);
                 case 'GET lich':
                     return KhoMuc::lich(KhoMuc::kiemNgay($d['tu'] ?? null), KhoMuc::kiemNgay($d['den'] ?? null));
+                case 'GET hop-viec':
+                    return HopViec::trongKhoang(KhoMuc::kiemNgay($d['tu'] ?? null), KhoMuc::kiemNgay($d['den'] ?? null));
                 case 'GET tim':
                     return KhoMuc::tim(array_filter($d, 'is_string'));
                 case 'GET du-an':

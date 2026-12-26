@@ -177,10 +177,30 @@ final class KhoMuc
         return ['muc' => array_map(self::goi(...), array_slice($ds, 0, 200)), 'con_nua' => count($ds) > 200];
     }
 
+    /** Mọi dự án, kèm số mục đã gắn và ngày ghi gần nhất. */
     public static function duAn(): array
     {
-        return array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE l.dang = "khoang" AND m.xoa_luc IS NULL
-            ORDER BY m.trang_thai = "mo" DESC, m.bat_dau DESC, m.id DESC'));
+        $dem = [];
+        foreach (CSDL::tatCa('SELECT m.du_an_id, COUNT(*) AS so, SUM(l.dang <> "ghi_chu" AND m.trang_thai = "mo") AS con_mo, MAX(g.ngay) AS cuoi
+            FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
+            WHERE m.du_an_id IS NOT NULL AND m.xoa_luc IS NULL GROUP BY m.du_an_id') as $d) {
+            $dem[$d['du_an_id']] = $d;
+        }
+        return array_map(function (array $m) use ($dem): array {
+            $d = $dem[$m['id']] ?? null;
+            return self::goi($m) + ['so_muc' => (int) ($d['so'] ?? 0), 'con_mo' => (int) ($d['con_mo'] ?? 0), 'lan_cuoi' => $d['cuoi'] ?? null];
+        }, CSDL::tatCa(self::CHON . ' WHERE l.dang = "khoang" AND m.xoa_luc IS NULL
+            ORDER BY m.trang_thai = "mo" DESC, m.ket_thuc, m.id'));
+    }
+
+    public static function motDuAn(int $id): array
+    {
+        $da = self::mot($id);
+        if ($da['dang'] !== 'khoang') {
+            throw new LoiYeuCau('Mục này không phải dự án.', 404);
+        }
+        return ['du_an' => $da, 'muc' => array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE m.du_an_id = ? AND m.xoa_luc IS NULL
+            ORDER BY COALESCE(m.han, m.bat_dau, g.luc) DESC, m.id DESC LIMIT 500', [$id]))];
     }
 
     public static function thungRac(): array
