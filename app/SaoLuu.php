@@ -8,9 +8,9 @@ final class SaoLuu
 {
     private const KIEU = 'thu-ky-sao-luu';
     /** Thứ tự nạp lại. Không có mật khẩu, phiên đăng nhập hay liên kết đặt mật khẩu. */
-    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat', 'tong_ket'];
+    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat'];
     /** Bảng thêm sau bản đầu tiên: bản sao lưu cũ không có thì giữ nguyên dữ liệu đang có. */
-    private const BANG_THEM = ['cai_dat', 'tong_ket'];
+    private const BANG_THEM = ['cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat'];
 
     public static function duLieu(): array
     {

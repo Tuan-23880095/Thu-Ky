@@ -50,7 +50,7 @@ final class TongKet
         return CSDL::mot('SELECT cap_nhat, phien_ban FROM tong_ket WHERE ky = ? AND tu_ngay = ?', [$ky, $tu]);
     }
 
-    private static function soLieu(string $tu, string $den): array
+    public static function soLieu(string $tu, string $den): array
     {
         $sau = (new DateTimeImmutable($den))->modify('+1 day')->format('Y-m-d');
         $ten = fn (string $dk, array $ts): array => array_map(
@@ -91,7 +91,7 @@ final class TongKet
             $moc = max($d['lan_cuoi'], substr((string) $d['bat_dau'], 0, 10));
             if ($d['trang_thai'] === 'mo' && $d['bat_dau'] <= date('Y-m-d H:i:s') && substr((string) $d['ket_thuc'], 0, 10) >= date('Y-m-d')
                 && $moc <= date('Y-m-d', strtotime('-' . self::NGAY_IM_LANG . ' days'))) {
-                $kq[] = ['id' => $d['id'], 'tieu_de' => $d['tieu_de'], 'lan_cuoi' => $d['lan_cuoi']];
+                $kq[] = ['id' => $d['id'], 'tieu_de' => $d['tieu_de'], 'lan_cuoi' => $d['lan_cuoi'], 'rieng_tu' => $d['rieng_tu']];
             }
         }
         return $kq;

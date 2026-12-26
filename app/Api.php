@@ -8,6 +8,15 @@ final class Api
     public static function chay(string $cach, string $duong): never
     {
         try {
+            if (str_starts_with($duong, 'tram/') && $cach === 'POST') {
+                // Trạm trên máy nhà dùng khoá riêng, không dùng phiên đăng nhập.
+                CoVan::kiemKhoa((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''));
+                self::tra(match ($duong) {
+                    'tram/lay' => CoVan::lay(self::than()),
+                    'tram/tra' => CoVan::tra(self::than()),
+                    default => throw new LoiYeuCau('Không có địa chỉ này.', 404),
+                });
+            }
             if ($cach !== 'GET') {
                 self::kiemNguon();
             }
@@ -67,6 +76,18 @@ final class Api
             }
         }
         switch ($cach . ' ' . $duong) {
+            case 'GET co-van':
+                return CoVan::danhSach();
+            case 'POST co-van/xem-truoc':
+                return CoVan::xemTruoc($d);
+            case 'POST co-van/gui':
+                return CoVan::gui($d);
+            case 'GET co-van/tram':
+                return CoVan::tram();
+            case 'POST co-van/tao-tram':
+                return CoVan::taoTram();
+            case 'POST co-van/ngat-tram':
+                return CoVan::ngatTram();
             case 'GET google':
                 return NhacGoogle::trangThai();
             case 'POST google/tao':
@@ -75,6 +96,12 @@ final class Api
                 return NhacGoogle::ngat();
             case 'POST google/nhac':
                 return NhacGoogle::datCachNhac($d);
+        }
+        if ($so === 3 && $lenh === 'POST co-van' && ctype_digit($p[1]) && in_array($p[2], ['huy', 'xoa'], true)) {
+            return $p[2] === 'huy' ? CoVan::huy((int) $p[1]) : CoVan::xoa((int) $p[1]);
+        }
+        if ($so === 2 && $lenh === 'POST de-xuat' && ctype_digit($p[1])) {
+            return CoVan::xuLyDeXuat((int) $p[1], ($d['dong_y'] ?? null) === true);
         }
         if ($so === 2 && $lenh === 'GET ngay') {
             return KhoMuc::ngay(KhoMuc::kiemNgay($p[1]));

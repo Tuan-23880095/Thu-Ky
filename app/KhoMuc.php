@@ -144,6 +144,24 @@ final class KhoMuc
             . ' AND m.xoa_luc IS NULL ORDER BY COALESCE(m.bat_dau, m.han), m.id LIMIT 3000', [$den, $tu, $tu, $den, $tu, $den]));
     }
 
+    /** Mục có thể gửi cho cố vấn. Kèm cả mục riêng tư để nơi gọi tự lọc theo từng cố vấn. */
+    public static function choCoVan(string $vai, string $tu, string $den): array
+    {
+        $sau = date('Y-m-d', strtotime($den . ' +1 day'));
+        if ($vai === 'xep_loai') {
+            [$dk, $ts] = ['m.can_xem_lai = 1', []];
+        } else {
+            [$dk, $ts] = ['(g.ngay >= ? AND g.ngay < ? OR ' . self::TRONG_KHOANG, [$tu, $sau, $sau, $tu, $tu, $sau, $tu, $sau]];
+            if ($vai === 'giam_sat') {
+                // Soát tiến độ cần thấy cả hạn đã trễ và hạn trong 14 ngày tới.
+                $dk .= ' OR (l.dang = "han" AND m.trang_thai = "mo" AND m.han < ?)';
+                $ts[] = date('Y-m-d', strtotime('+15 days'));
+            }
+            $dk .= ')';
+        }
+        return array_map(self::goi(...), CSDL::tatCa(self::CHON . " WHERE $dk AND m.xoa_luc IS NULL ORDER BY g.ngay, g.luc, m.id LIMIT 500", $ts));
+    }
+
     public static function tim(array $loc): array
     {
         $dk = ['m.xoa_luc IS NULL'];
