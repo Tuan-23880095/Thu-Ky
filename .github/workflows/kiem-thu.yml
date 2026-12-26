@@ -22,6 +22,8 @@ jobs:
         run: |
           find . -name '*.php' -print0 | xargs -0 -n1 php -l
           node --check assets/app.js
+      - name: Tập lệnh Google Calendar
+        run: node tests/google-calendar.cjs
       - name: Bộ đọc câu
         run: php tests/doc-cau.php
       - name: API, sao lưu và khôi phục

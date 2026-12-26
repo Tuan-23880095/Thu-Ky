@@ -175,7 +175,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [6, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [7, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -203,6 +203,57 @@ SaoLuu::taoBan();
 la('chỉ giữ số bản đã định', 2, count(glob("$tam/sao-luu/*.gz")));
 CSDL::caiDat();
 la('cài lại không mất dữ liệu', true, $truoc == $chup());
+
+// Nhắc qua Google Calendar
+$layGoogle = fn (string $k): array => goi('GET', 'api/google/muc', null, ['X-Thu-Ky-Khoa' => $k]);
+la('chưa tạo khoá thì không lấy được', 401, $layGoogle('')['ma']);
+$g = goi('POST', 'api/google/tao')['d'];
+preg_match("/KHOA = '([0-9a-f]{64})'/", $g['tap_lenh'], $m);
+$khoaG = $m[1];
+la('tập lệnh đã điền địa chỉ', true, str_contains($g['tap_lenh'], "DIA_CHI = '$nguon/thu-ky/api/google/muc'"));
+la('khoá không nằm trong bản sao lưu', false, str_contains(SaoLuu::json(), hash('sha256', $khoaG)));
+$moiGhi = fn (string $c, array $s = []): array => goi('POST', 'api/ghi', ['cau' => $c, 'sua' => $s])['d'];
+$g1 = $moiGhi('họp A 14h30 ngày mai');
+$g2 = $moiGhi('nộp B', ['loai' => 'thoi_han', 'han' => $ngay('+10 days'), 'ca_ngay' => true]);
+$g3 = $moiGhi('khám bệnh kín 9h ngày mai', ['rieng_tu' => true]);
+$g4 = $moiGhi('nộp C', ['loai' => 'thoi_han', 'han' => $ngay('+10 days') . ' 17:00', 'ca_ngay' => false]);
+$cookieGiu = $cookie;
+$cookie = '';
+$l = $layGoogle($khoaG);
+$cookie = $cookieGiu;
+$sk = array_column($l['d']['su_kien'], null, 'ma');
+la('họp có giờ', [$ngay('+1 day') . 'T14:30:00+07:00', $ngay('+1 day') . 'T15:30:00+07:00', [30], 'Họp A'],
+    [$sk["muc-{$g1['id']}"]['bat_dau'], $sk["muc-{$g1['id']}"]['ket_thuc'], $sk["muc-{$g1['id']}"]['nhac'], $sk["muc-{$g1['id']}"]['tieu_de']]);
+la('hạn cả ngày nhắc 8 giờ sáng trước 1 và 3 ngày', [$ngay('+10 days'), $ngay('+11 days'), [960, 3840], 'Hạn: Nộp B'],
+    [$sk["muc-{$g2['id']}"]['bat_dau'], $sk["muc-{$g2['id']}"]['ket_thuc'], $sk["muc-{$g2['id']}"]['nhac'], $sk["muc-{$g2['id']}"]['tieu_de']]);
+la('hạn có giờ', [30, 1980, 4860], $sk["muc-{$g4['id']}"]['nhac']);
+la('mục riêng tư không lộ nội dung', [false, 'Việc riêng'], [str_contains($l['tho'], 'bệnh'), $sk["muc-{$g3['id']}"]['tieu_de']]);
+la('việc đã làm không sang lịch', false, str_contains($l['tho'], 'Ghi tiếp'));
+la('khoá không mở được phần khác', 401, (function () use ($khoaG): int {
+    global $cookie;
+    [$giu, $cookie] = [$cookie, ''];
+    $r = goi('GET', 'api/xuat?dang=json', null, ['X-Thu-Ky-Khoa' => $khoaG])['ma'];
+    $cookie = $giu;
+    return $r;
+})());
+goi('PATCH', "api/muc/{$g1['id']}", ['trang_thai' => 'xong', 'phien_ban' => $g1['phien_ban']]);
+goi('DELETE', "api/muc/{$g2['id']}");
+la('lưu cách nhắc', [45, [2, 7]], (fn (array $n): array => [$n['phut_truoc'], $n['ngay_truoc']])(goi('POST', 'api/google/nhac', ['phut_truoc' => 45, 'ngay_truoc' => [7, 2], 'gio_nhac' => '07:30'])['d']['nhac']));
+la('cách nhắc sai', 422, goi('POST', 'api/google/nhac', ['phut_truoc' => 1, 'ngay_truoc' => [1], 'gio_nhac' => '07:30'])['ma']);
+$l2 = $layGoogle($khoaG)['d'];
+$sk = array_column($l2['su_kien'], null, 'ma');
+la('xong thì hết nhắc, xoá thì rời lịch', ['✓ Họp A', [], false], [$sk["muc-{$g1['id']}"]['tieu_de'], $sk["muc-{$g1['id']}"]['nhac'], isset($sk["muc-{$g2['id']}"])]);
+la('có đổi thì mã băm đổi', false, $l2['bam'] === $l['d']['bam']);
+la('không đổi thì mã băm giữ nguyên', $l2['bam'], $layGoogle($khoaG)['d']['bam']);
+la('bản sao lưu cũ thiếu cài đặt vẫn dùng được', 45, (function () use ($tam): int {
+    $d = SaoLuu::duLieu();
+    unset($d['bang']['cai_dat']);
+    file_put_contents("$tam/cu.json", json_encode($d));
+    SaoLuu::khoiPhuc("$tam/cu.json");
+    return ThuKy\NhacGoogle::cachNhac()['phut_truoc'];
+})());
+goi('POST', 'api/google/ngat');
+la('ngắt thì khoá hết dùng được', 401, $layGoogle($khoaG)['ma']);
 
 // Khoá khi sai nhiều lần, đổi mật khẩu
 la('đổi mật khẩu', 200, goi('POST', 'api/doi-mat-khau', ['cu' => 'mật khẩu để thử', 'moi' => 'mật khẩu thứ hai'])['ma']);

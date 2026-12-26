@@ -519,6 +519,7 @@
     const luot = ++doiManHinh;
     const khungLoai = h('div.the');
     const rac = h('div');
+    const khungGoogle = h('div.the');
     const capNhatLoai = async (cach, duong, d) => { try { loai = await goi(cach, duong, d); veLoai(); return true; } catch (e) { baoLoi(e); veLoai(); return false; } };
     const veLoai = () => {
       const ten = h('input', { type: 'text', placeholder: 'Tên loại mới', maxLength: 60, required: true, ariaLabel: 'Tên loại mới' });
@@ -539,6 +540,7 @@
     khung('cai-dat', h('h1', {}, 'Cài đặt'), khungLoai,
       h('div.the', {}, h('h2', {}, 'Tải dữ liệu về'), h('p', {}, 'JSON chứa đầy đủ và khôi phục lại được. HTML để đọc và in.'),
         h('div.hang', {}, h('a', { href: GOC + 'api/xuat?dang=json', download: '' }, 'Tải JSON'), h('a', { href: GOC + 'api/xuat?dang=html', download: '' }, 'Tải HTML'))),
+      khungGoogle,
       h('div.the', {}, h('h2', {}, 'Thùng rác'), h('p', {}, 'Mục đã xoá được giữ 30 ngày.'), rac),
       h('form.the', { onsubmit: async (e) => {
         e.preventDefault(); loiMk.textContent = '';
@@ -550,11 +552,49 @@
         const [ds, l] = await Promise.all([goi('GET', 'thung-rac'), goi('GET', 'loai')]);
         if (luot !== doiManHinh) return;
         loai = l; veLoai();
+        if (!khungGoogle.querySelector('textarea')) goi('GET', 'google').then((d) => veGoogle(khungGoogle, d), baoLoi);
         rac.replaceChildren(ds.length ? h('ul.ds', {}, ds.map((m) => h('li', {}, h('span.luc', {}, m.xoa_luc.slice(8, 10) + '/' + m.xoa_luc.slice(5, 7)), h('span.than', {}, m.tieu_de),
           h('button', { onclick: () => goi('POST', `muc/${m.id}/khoi-phuc`).then(() => { thongBao('Đã khôi phục'); taiLai(); }, baoLoi) }, 'Khôi phục')))) : h('p.trong', {}, 'Thùng rác trống.'));
       } catch (e) { baoLoi(e); }
     };
     lamMoi();
+  }
+
+  // ---- Google Calendar ----
+
+  function veGoogle(khung, d) {
+    const lam = (duong, than, chu) => async () => {
+      try { veGoogle(khung, await goi('POST', duong, than ? than() : {})); if (chu) thongBao(chu); } catch (e) { baoLoi(e); }
+    };
+    const phut = h('input', { type: 'number', min: 5, max: 1440, value: d.nhac.phut_truoc });
+    const ngay = h('input', { type: 'text', inputMode: 'numeric', value: d.nhac.ngay_truoc.join(', ') });
+    const gioNhac = h('input', { type: 'time', value: d.nhac.gio_nhac });
+    const tinhTrang = d.tap_lenh ? 'Đã tạo tập lệnh. Làm bốn bước dưới đây, mất khoảng hai phút.'
+      : !d.da_tao ? 'Chưa nối. Việc có ngày giờ và thời hạn sẽ được đưa sang một lịch riêng tên Thu Ký trong Google Calendar, kèm lời nhắc.'
+        : d.lan_cuoi ? `Đang nối. Google lấy dữ liệu lần cuối lúc ${gio(d.lan_cuoi)} ${ngayNgan(d.lan_cuoi)}.`
+          : 'Đã tạo tập lệnh nhưng Google chưa lấy dữ liệu lần nào.';
+    khung.replaceChildren(h('h2', {}, 'Nhắc việc qua Google Calendar'), h('p', {}, tinhTrang));
+    if (d.tap_lenh) {
+      const o = h('textarea', { rows: 6, readOnly: true, value: d.tap_lenh, ariaLabel: 'Tập lệnh', className: 'ma' });
+      khung.append(h('ol', {},
+        h('li', {}, 'Bấm Sao chép.'),
+        h('li', {}, 'Mở ', h('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' bằng đúng tài khoản Google muốn nhận lời nhắc, xoá hết chữ có sẵn, dán vào rồi lưu.'),
+        h('li', {}, 'Chọn hàm caiDat ở thanh trên cùng, bấm Chạy.'),
+        h('li', {}, 'Google hỏi quyền thì chọn tài khoản. Nếu thấy cảnh báo ứng dụng chưa xác minh, chọn Nâng cao rồi đi tiếp: đây là tập lệnh của chính tài khoản này.')),
+      o,
+      h('p.mo', {}, 'Tập lệnh chứa khoá riêng và chỉ hiện một lần. Đừng gửi cho người khác.'),
+      h('div.hang', {}, h('button.chinh', { onclick: async () => {
+        try { await navigator.clipboard.writeText(d.tap_lenh); thongBao('Đã sao chép tập lệnh'); } catch { o.focus(); o.select(); thongBao('Đã bôi đen, bấm Ctrl+C để sao chép'); }
+      } }, 'Sao chép'), h('button', { onclick: lam('google/nhac', () => d.nhac) }, 'Đã làm xong')));
+      return;
+    }
+    khung.append(
+      h('form', { className: 'hang', onsubmit: (e) => { e.preventDefault(); lam('google/nhac', () => ({
+        phut_truoc: Number(phut.value), ngay_truoc: ngay.value.split(/[^0-9]+/).filter(Boolean).map(Number), gio_nhac: gioNhac.value }), 'Đã lưu cách nhắc')(); } },
+      h('label.o', {}, 'Việc có giờ: nhắc trước (phút)', phut), h('label.o', {}, 'Thời hạn: nhắc trước (ngày)', ngay), h('label.o', {}, 'Nhắc hạn vào lúc', gioNhac), h('button', { type: 'submit' }, 'Lưu cách nhắc')),
+      h('p.mo', {}, 'Mục riêng tư chỉ hiện là "Việc riêng". Sửa trên Google Calendar không đổi được nhật ký.'),
+      h('div.hang', {}, h('button', { className: d.da_tao ? '' : 'chinh', onclick: lam('google/tao') }, d.da_tao ? 'Tạo lại tập lệnh' : 'Tạo tập lệnh nối'),
+        d.da_tao && h('button.nguy', { onclick: lam('google/ngat', null, 'Đã ngắt. Lịch Thu Ký trên Google vẫn còn, xoá trong Google Calendar nếu muốn.') }, 'Ngắt')));
   }
 
   // ---- Điều hướng ----

@@ -8,7 +8,9 @@ final class SaoLuu
 {
     private const KIEU = 'thu-ky-sao-luu';
     /** Thứ tự nạp lại. Không có mật khẩu, phiên đăng nhập hay liên kết đặt mật khẩu. */
-    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su'];
+    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat'];
+    /** Bảng thêm sau bản đầu tiên: bản sao lưu cũ không có thì giữ nguyên dữ liệu đang có. */
+    private const BANG_THEM = ['cai_dat'];
 
     public static function duLieu(): array
     {
@@ -69,18 +71,19 @@ final class SaoLuu
     public static function khoiPhuc(string $tep): array
     {
         $d = self::doc($tep);
-        foreach (self::BANG as $b) {
+        $bang = array_values(array_filter(self::BANG, fn (string $b): bool => isset($d['bang'][$b]) || !in_array($b, self::BANG_THEM, true)));
+        foreach ($bang as $b) {
             if (!is_array($d['bang'][$b] ?? null)) {
                 throw new \RuntimeException("Bản sao lưu thiếu bảng $b");
             }
         }
-        return CSDL::giaoDich(function () use ($d): array {
-            foreach (array_reverse(self::BANG) as $b) {
+        return CSDL::giaoDich(function () use ($d, $bang): array {
+            foreach (array_reverse($bang) as $b) {
                 CSDL::chay("DELETE FROM `$b`");
             }
             $dem = [];
             $duAn = [];
-            foreach (self::BANG as $b) {
+            foreach ($bang as $b) {
                 $coCot = array_column(CSDL::tatCa("SHOW COLUMNS FROM `$b`"), 'Field');
                 foreach ($d['bang'][$b] as $dong) {
                     if ($b === 'muc' && $dong['du_an_id'] !== null) {
