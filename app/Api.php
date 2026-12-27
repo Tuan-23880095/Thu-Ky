@@ -169,6 +169,19 @@ final class Api
         if ($so === 3 && $lenh === 'PUT tong-ket') {
             return TongKet::luu($p[1], $p[2], self::chuoi($d, 'noi_dung'), (int) ($d['phien_ban'] ?? 0));
         }
+        if ($so === 2 && $lenh === 'GET so') {
+            return NhatKy::lay($p[1]);
+        }
+        if ($so === 2 && $lenh === 'PUT so') {
+            return NhatKy::luu($p[1], self::chuoi($d, 'noi_dung'), (int) ($d['phien_ban'] ?? 0));
+        }
+        if ($so === 3 && $lenh === 'POST so') {
+            return match ($p[2]) {
+                'nho' => NhatKy::nho($p[1], $d),
+                'nhap' => NhatKy::chonNhap($p[1], ($d['dung'] ?? null) === true, (int) ($d['phien_ban'] ?? 0)),
+                default => throw new LoiYeuCau('Không có địa chỉ này.', 404),
+            };
+        }
         if ($so === 2 && $lenh === 'PATCH loai') {
             KhoMuc::suaLoai($p[1], $d);
             return KhoMuc::cacLoai();

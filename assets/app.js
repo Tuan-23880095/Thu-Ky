@@ -313,6 +313,112 @@
     mk.focus();
   }
 
+  // ---- Sổ nhật ký ----
+
+  const VIET = { ba_sau: 'Ba Sáu', antigravity: 'Anti' };
+
+  /** Hai nút nhờ viết. layThem trả về các mục riêng tư đã tích, chỉ Ba Sáu nhận. */
+  function nutNhoViet(ngay, xong, layThem = () => []) {
+    const nut = (ai, chu) => h('button', { type: 'button', 'data-ai': ai, onclick: async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      try {
+        const d = await goi('POST', `so/${ngay}/nho`, { co_van: ai, them_rieng_tu: ai === 'ba_sau' ? layThem() : [] });
+        thongBao(d.tram.dang_noi ? VIET[ai] + ' đang nhận việc' : 'Đã xếp hàng, chờ máy nhà bật');
+        xong(d);
+      } catch (e2) { baoLoi(e2); } finally { b.disabled = false; }
+    } }, chu);
+    return h('div.nho-viet', {},
+      h('div', {}, nut('ba_sau', 'Ba Sáu viết (máy nhà)'), h('p.mo', {}, 'Chạy trên máy nhà, không gửi tới công ty AI nào.')),
+      h('div', {}, nut('antigravity', 'Anti viết'), h('p.mo', {}, 'Dữ liệu của ngày, cả tiêu đề và tóm tắt thư nhận, sẽ gửi tới Google. Mục riêng tư không gửi.')));
+  }
+
+  function manSo(ngay) {
+    const luot = ++doiManHinh;
+    let phienBan = 0; let daLuu = ''; let hen; let henTai; let dangLuu = false; let hong = false; let daVe = '';
+    const them = new Set();
+    const den = (n) => { location.hash = '#/so/' + n; };
+    const o = h('textarea', { ariaLabel: 'Trang nhật ký', disabled: true, placeholder: 'Trang này còn trống. Tự viết, hoặc nhờ viết bằng nút bên dưới.' });
+    const tt = h('p.mo', { role: 'status' });
+    const viec = h('div.viec-so', { role: 'status' });
+    const nhap = h('div'); const nguon = h('div'); const mucLuc = h('nav', { 'aria-label': 'Các trang đã viết' });
+    const cao = () => { o.style.height = 'auto'; o.style.height = o.scrollHeight + 'px'; };
+    const luu = async () => {
+      clearTimeout(hen);
+      if (dangLuu || hong || o.disabled || o.value.trim() === daLuu) return;
+      dangLuu = true; tt.textContent = 'Đang lưu…';
+      const gui = o.value.trim();
+      try {
+        const d = await goi('PUT', 'so/' + ngay, { noi_dung: gui, phien_ban: phienBan });
+        phienBan = Number(d.phien_ban); daLuu = gui; tt.textContent = 'Bạn sửa, đã lưu lúc ' + gio(d.cap_nhat);
+      } catch (e) {
+        hong = e.ma === 409; tt.textContent = 'Chưa lưu được. ' + e.message;
+        if (!hong) hen = setTimeout(() => { if (luot === doiManHinh) luu(); }, 8000);
+      } finally { dangLuu = false; }
+      if (!hong && o.value.trim() !== daLuu && o.value.trim() !== gui) luu();
+    };
+    o.addEventListener('input', () => { cao(); tt.textContent = 'Chưa lưu'; clearTimeout(hen); hen = setTimeout(luu, 1200); });
+    o.addEventListener('blur', luu);
+
+    const chonNhap = (dung) => async (e) => {
+      e.target.disabled = true;
+      await luu();
+      try { ve(await goi('POST', `so/${ngay}/nhap`, { dung, phien_ban: phienBan }), dung); } catch (e2) { baoLoi(e2); e.target.disabled = false; }
+    };
+    const ve = (d, epChu = false) => {
+      if (luot !== doiManHinh) return;
+      // Đang gõ dở thì không đụng vào chữ trên trang. Bài mới của cố vấn lúc đó đã nằm riêng ở máy chủ.
+      const goDo = !o.disabled && (dangLuu || o.value.trim() !== daLuu);
+      if (!goDo || epChu) {
+        phienBan = d.phien_ban;
+        if (o.disabled || epChu || daLuu !== d.noi_dung) o.value = d.noi_dung;
+        daLuu = d.noi_dung; o.disabled = false; cao();
+        tt.textContent = !d.cap_nhat || !d.noi_dung ? '' : `${d.da_sua ? (VIET[d.nguoi_viet] ? VIET[d.nguoi_viet] + ' viết, bạn đã sửa' : 'Bạn viết') : VIET[d.nguoi_viet] + ' viết'}, ${gio(d.cap_nhat)} ${ngayNgan(d.cap_nhat)}`;
+      }
+      const cho = Object.entries(d.viec).filter(([, v]) => v && ['cho', 'dang'].includes(v.trang_thai));
+      viec.replaceChildren(...Object.entries(d.viec).flatMap(([ai, v]) => {
+        if (!v || v.trang_thai === 'xong' || v.trang_thai === 'huy') return [];
+        if (v.trang_thai === 'loi') return [h('p.loi', {}, `${VIET[ai]} chưa viết được: ${v.loi} Bấm lại nút để thử lần nữa.`)];
+        return [h('p', {}, v.trang_thai === 'dang' ? `${VIET[ai]} đang viết, thường mất vài phút… ` : `Đang chờ máy nhà nhận việc cho ${VIET[ai]}. `,
+          h('button.chu', { type: 'button', onclick: async () => { try { await goi('POST', `co-van/${v.id}/huy`); tai(); } catch (e) { baoLoi(e); } } }, 'Huỷ'))];
+      }), ...(d.tram.dang_noi ? [] : [h('p.mo', {}, ...chuTram(d.tram))]));
+      const moi = JSON.stringify([d.nhap, d.rieng_tu, d.se_gui, d.muc_luc]);
+      if (moi !== daVe) {
+        daVe = moi;
+        nhap.replaceChildren(...(d.nhap ? [h('section.the', {}, h('h2', {}, `Bản mới của ${VIET[d.nhap.cua]}, ${gio(d.nhap.luc)} ${ngayNgan(d.nhap.luc)}`),
+          h('p.mo', {}, 'Trang đang có được giữ nguyên. Chọn bản muốn dùng.'), h('p.bai', {}, d.nhap.noi_dung),
+          h('div.hang', {}, h('button.chinh', { type: 'button', onclick: chonNhap(true) }, 'Dùng bản mới'), h('button', { type: 'button', onclick: chonNhap(false) }, 'Giữ bài đang có')))] : []));
+        const moNguon = nguon.querySelector('details')?.open;
+        nguon.replaceChildren(!d.co_gi_viet ? h('p.mo', {}, 'Ngày này chưa có ghi chép, lịch hay thư nào để nhờ viết.') : h('details', { open: moNguon ?? false }, h('summary', {}, 'Dữ liệu sẽ dùng để viết'),
+          d.rieng_tu.length > 0 && h('div', {}, h('p.mo', {}, 'Mục riêng tư, chỉ Ba Sáu nhận nếu tích:'), d.rieng_tu.map((m) => h('label.tich', {},
+            h('input', { type: 'checkbox', checked: them.has(m.id), onchange: (e) => { if (e.target.checked) them.add(m.id); else them.delete(m.id); } }), m.tieu_de))),
+          Object.entries(d.se_gui).map(([ai, v]) => h('details', {}, h('summary', {}, 'Nguyên văn gửi ' + VIET[ai]), h('pre.gui', { tabIndex: 0 }, v)))));
+        mucLuc.replaceChildren(h('h2', {}, 'Mục lục'), d.muc_luc.length ? h('ul', {}, d.muc_luc.map((t) => h('li', {}, h('a', { href: '#/so/' + t.ngay, 'aria-current': t.ngay === ngay ? 'page' : null }, h('strong', {}, ngayNgan(t.ngay)), h('span', {}, t.dau))))) : h('p.mo', {}, 'Chưa có trang nào.'));
+      }
+      clearTimeout(henTai);
+      if (cho.length) henTai = setTimeout(tai, 5000);
+    };
+    const tai = async () => {
+      if (luot !== doiManHinh) return;
+      if (document.hidden) { henTai = setTimeout(tai, 5000); return; }
+      try { ve(await goi('GET', 'so/' + ngay)); } catch (e) { baoLoi(e); if (e.ma !== 401) henTai = setTimeout(tai, 30000); }
+    };
+    huyManHinh = () => { luu(); clearTimeout(henTai); };
+    khung('ngay',
+      h('div.dau-ngay', {}, h('h1', {}, 'Sổ nhật ký'),
+        h('button.tron', { ariaLabel: 'Trang trước', title: 'Trang trước', onclick: () => den(congNgay(ngay, -1)) }, '‹'),
+        h('input', { type: 'date', value: ngay, ariaLabel: 'Chọn ngày', onchange: (e) => e.target.value && den(e.target.value) }),
+        h('button.tron', { ariaLabel: 'Trang sau', title: 'Trang sau', onclick: () => den(congNgay(ngay, 1)) }, '›')),
+      h('div.so', {},
+        h('div', {}, h('article.trang-so', {}, h('h2', {}, ngayDai(ngay)), o), tt, viec, nhap,
+          nutNhoViet(ngay, (d) => ve(d), () => [...them]), nguon,
+          h('div.hang', {}, h('a', { href: ngay === homNay() ? '#/ngay' : '#/ngay/' + ngay }, 'Ghi chép của ngày này'), h('button', { type: 'button', onclick: () => print() }, 'In trang này'))),
+        mucLuc));
+    document.title = 'Sổ nhật ký · Thu Ký';
+    lamMoi = tai;
+    tai();
+  }
+
   // ---- Hôm nay ----
 
   function manNgay(ngay) {
@@ -326,7 +432,9 @@
         h('button.tron', { ariaLabel: 'Ngày trước', title: 'Ngày trước', onclick: () => den(congNgay(ngay, -1)) }, '‹'),
         h('input', { type: 'date', value: ngay, ariaLabel: 'Chọn ngày', onchange: (e) => e.target.value && den(e.target.value) }),
         h('button.tron', { ariaLabel: 'Ngày sau', title: 'Ngày sau', onclick: () => den(congNgay(ngay, 1)) }, '›')),
-      oGhi(ngay, laHomNay), ds, oTongKet('ngay', ngay, luot));
+      oGhi(ngay, laHomNay), ds, oTongKet('ngay', ngay, luot),
+      h('section.tong-ket', {}, h('h2', {}, 'Sổ nhật ký'), nutNhoViet(ngay, () => { location.hash = '#/so/' + ngay; }),
+        h('div', {}, h('a', { href: '#/so/' + ngay }, 'Mở trang sổ ngày này'))));
     lamMoi = async () => {
       try {
         const d = await goi('GET', 'ngay/' + ngay);
@@ -1070,6 +1178,7 @@
     antigravity: ['Antigravity', 'Nội dung gửi tới Google, tính vào hạn mức Antigravity.'],
   };
   const VAI = { co_van: 'Trả lời câu hỏi', giam_sat: 'Soát việc trễ và dự án im lặng', xep_loai: 'Xếp lại khay Cần xem lại', tong_ket: 'Viết tổng kết' };
+  const TEN_VAI = { ...VAI, nhat_ky: 'Viết nhật ký' };
   const TRUONG = { loai: 'loại', tieu_de: 'tiêu đề', ngay: 'ngày ghi', bat_dau: 'bắt đầu', ket_thuc: 'kết thúc', han: 'hạn', ca_ngay: 'cả ngày', trang_thai: 'trạng thái', quan_trong: 'quan trọng', du_an_id: 'dự án số', can_xem_lai: 'cần xem lại' };
   let nhoHoi = null; // giữ câu đang soạn khi sang màn hình khác
 
@@ -1161,7 +1270,7 @@
       const so = (n) => n.toLocaleString('vi-VN');
       const hao = [t.vao !== undefined && `${so(t.vao)} token vào`, t.ra !== undefined && `${so(t.ra)} token ra`, t.giay !== undefined && `${so(t.giay)} giây`].filter(Boolean).join(', ');
       return h('li', { 'data-hoi': c.id },
-        h('h3', {}, c.cau_hoi || VAI[c.vai]),
+        h('h3', {}, c.cau_hoi || TEN_VAI[c.vai]),
         h('p.mo', {}, `${CO_VAN[c.co_van][0]}, ${gio(c.tao_luc)} ${ngayNgan(c.tao_luc)}. `, { cho: 'Đang chờ máy nhà nhận.', dang: 'Đang trả lời…', xong: hao ? hao + '.' : '', loi: '', huy: 'Đã huỷ.' }[c.trang_thai]),
         c.trang_thai === 'loi' && h('p.loi', {}, c.loi),
         c.tra_loi && h('p.tra-loi', {}, c.tra_loi),
@@ -1171,6 +1280,7 @@
             ? h('div.hang', {}, nutGoi('Đồng ý', 'de-xuat/' + x.id, { dong_y: true }, 'chinh'), nutGoi('Bỏ', 'de-xuat/' + x.id, { dong_y: false }))
             : h('span.mo', {}, x.trang_thai === 'dong_y' ? 'Đã đổi' : x.trang_thai === 'bo' ? 'Đã bỏ' : 'Mục đã xoá')))),
         h('div.hang', {}, c.trang_thai === 'xong' && c.vai === 'tong_ket' && h('button', { type: 'button', onclick: () => chepTongKet(c) }, 'Chép vào tổng kết'),
+          c.vai === 'nhat_ky' && h('a', { href: '#/so/' + c.den_ngay }, 'Mở trang sổ'),
           cho ? nutGoi('Huỷ', `co-van/${c.id}/huy`) : nutGoi('Xoá câu này', `co-van/${c.id}/xoa`, {}, 'chu'),
           h('details', {}, h('summary', {}, 'Phần đã gửi'), h('pre.gui', { tabIndex: 0 }, c.du_lieu_gui))));
     };
@@ -1231,6 +1341,7 @@
     if (trang === 'lich') manLich();
     else if (trang === 'du-an') manDuAn(/^\d+$/.test(thamSo || '') ? thamSo : null);
     else if (trang === 'tuan') manTuan(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
+    else if (trang === 'so') manSo(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
     else if (trang === 'co-van') manCoVan();
     else if (trang === 'tim') manTim();
     else if (trang === 'cai-dat') manCaiDat();

@@ -8,9 +8,9 @@ final class SaoLuu
 {
     private const KIEU = 'thu-ky-sao-luu';
     /** Thứ tự nạp lại. Không có mật khẩu, phiên đăng nhập hay liên kết đặt mật khẩu. Thư trường lấy lại được từ hộp thư nên không nằm ở đây. */
-    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat', 'nguon_muc'];
+    private const BANG = ['loai', 'ghi_chep', 'muc', 'nhan', 'muc_nhan', 'muc_lich_su', 'cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat', 'nguon_muc', 'nhat_ky'];
     /** Bảng thêm sau bản đầu tiên: bản sao lưu cũ không có thì giữ nguyên dữ liệu đang có. */
-    private const BANG_THEM = ['cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat', 'nguon_muc'];
+    private const BANG_THEM = ['cai_dat', 'tong_ket', 'co_van_hoi', 'de_xuat', 'nguon_muc', 'nhat_ky'];
 
     public static function duLieu(): array
     {
@@ -118,6 +118,8 @@ final class SaoLuu
         foreach (CSDL::tatCa('SELECT * FROM tong_ket WHERE noi_dung <> "" ORDER BY tu_ngay DESC') as $t) {
             $tongKet[] = '<h3>' . ($t['ky'] === 'ngay' ? 'Ngày ' : 'Tuần từ ') . date('d/m/Y', strtotime($t['tu_ngay'])) . '</h3><p>' . nl2br($h($t['noi_dung'])) . '</p>';
         }
+        $so = array_map(fn (array $t): string => '<h3>' . date('d/m/Y', strtotime($t['ngay'])) . '</h3><p>' . nl2br($h($t['noi_dung'])) . '</p>',
+            CSDL::tatCa('SELECT ngay, noi_dung FROM nhat_ky WHERE noi_dung <> "" ORDER BY ngay DESC'));
         $ngay = null;
         foreach (CSDL::tatCa('SELECT g.ngay, g.noi_dung, m.*, l.ten AS loai_ten FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id
             JOIN loai l ON l.ma = m.loai WHERE m.xoa_luc IS NULL ORDER BY g.ngay DESC, g.luc, m.id') as $m) {
@@ -134,6 +136,6 @@ final class SaoLuu
             $ra .= '<li><strong>' . $h($m['tieu_de']) . '</strong> <small>' . $h($m['loai_ten']) . ($luc !== '' ? ', ' . $luc : '')
                 . ($m['trang_thai'] === 'xong' ? ', đã xong' : ($m['trang_thai'] === 'huy' ? ', đã huỷ' : '')) . '</small><br>' . nl2br($h($m['noi_dung'])) . '</li>';
         }
-        return $ra . ($ngay === null ? '<p>Chưa có ghi chép nào.</p>' : '</ul>') . ($tongKet === [] ? '' : '<h2>Tổng kết</h2>' . implode('', $tongKet)) . '</html>';
+        return $ra . ($ngay === null ? '<p>Chưa có ghi chép nào.</p>' : '</ul>') . ($tongKet === [] ? '' : '<h2>Tổng kết</h2>' . implode('', $tongKet)) . ($so === [] ? '' : '<h2>Sổ nhật ký</h2>' . implode('', $so)) . '</html>';
     }
 }

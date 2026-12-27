@@ -155,8 +155,7 @@ final class CoVan
     /** Màn hình Cố vấn: tình trạng trạm và các câu đã hỏi. */
     public static function danhSach(): array
     {
-        self::donQuaHan();
-        CSDL::chay('REPLACE INTO cai_dat (khoa, gia_tri) VALUES ("co_van_mo", ?)', [(string) time()]);
+        self::dangXem();
         $hoi = CSDL::tatCa('SELECT id, co_van, vai, cau_hoi, tu_ngay, den_ngay, du_lieu_gui, trang_thai, tra_loi, loi, tieu_hao, tao_luc, xong_luc
             FROM co_van_hoi ORDER BY id DESC LIMIT 30');
         $dx = [];
@@ -198,6 +197,13 @@ final class CoVan
             CSDL::chay('UPDATE de_xuat SET trang_thai = ?, xu_ly_luc = NOW() WHERE id = ?', [$dongY ? 'dong_y' : 'bo', $id]);
         });
         return self::danhSach();
+    }
+
+    /** Có người đang chờ trước màn hình: dọn việc quá hạn và để trạm hỏi việc nhanh hơn. */
+    public static function dangXem(): void
+    {
+        self::donQuaHan();
+        CSDL::chay('REPLACE INTO cai_dat (khoa, gia_tri) VALUES ("co_van_mo", ?)', [(string) time()]);
     }
 
     private static function donQuaHan(): void
@@ -269,7 +275,7 @@ final class CoVan
     public static function tra(array $d): array
     {
         return CSDL::giaoDich(function () use ($d): array {
-            $h = CSDL::mot('SELECT id, vai, muc_gui FROM co_van_hoi WHERE id = ? AND ma_nhan = ? AND trang_thai = "dang" FOR UPDATE',
+            $h = CSDL::mot('SELECT id, co_van, vai, tu_ngay, muc_gui FROM co_van_hoi WHERE id = ? AND ma_nhan = ? AND trang_thai = "dang" FOR UPDATE',
                 [(int) ($d['id'] ?? 0), is_string($d['ma'] ?? null) ? $d['ma'] : '']);
             if ($h === null) {
                 return ['nhan' => false]; // Đã huỷ, quá hạn hoặc gửi lại lần hai.
@@ -285,7 +291,13 @@ final class CoVan
                     $hao[$k] = max(0, (int) $d['tieu_hao'][$k]);
                 }
             }
-            if ($loi === '' && $h['vai'] !== 'tong_ket') {
+            if ($loi === '' && $h['vai'] === 'nhat_ky') {
+                $chu = NhatKy::gonBai($chu);
+                $loi = $chu === '' ? 'Cố vấn trả lời rỗng.' : '';
+                if ($loi === '') {
+                    NhatKy::nhan($h['tu_ngay'], $h['co_van'], $chu);
+                }
+            } elseif ($loi === '' && $h['vai'] !== 'tong_ket') {
                 [$chu, $dx] = self::tachDeXuat($chu);
                 self::luuDeXuat((int) $h['id'], json_decode($h['muc_gui'], true) ?: [], $dx);
             }
