@@ -29,7 +29,8 @@ final class BaoCao
         $trong = fn (?string $n): bool => $n !== null && $n >= $tu && $n <= $den;
 
         $hv = HopViec::deBaoCao();
-        $rieng = $trung = 0;
+        $chiTruong = ($d['truong'] ?? '') === '1';
+        $rieng = $trung = $chuaRo = 0;
         $theoNguon = array_fill_keys(array_keys(self::NGUON), 0);
         $ds = $daCo = [];
         foreach (array_merge(self::tuHopViec($hv), self::tuThuKy($hv)) as $x) {
@@ -44,6 +45,10 @@ final class BaoCao
             }
             if ($x['rieng_tu']) {
                 $rieng++;
+                continue;
+            }
+            if ($chiTruong && $x['thuoc'] !== 'truong') {
+                $chuaRo += (int) ($x['thuoc'] === 'chua_ro' && in_array($x['nguon'], $chon, true));
                 continue;
             }
             $theoNguon[$x['nguon']]++;
@@ -69,7 +74,7 @@ final class BaoCao
         $dauGhi = CSDL::mot('SELECT DATE(MIN(luc)) AS d FROM ghi_chep')['d'];
         $ngayTrong = $dauGhi === null || $den < $dauGhi || !in_array('tu_ghi', $chon, true) ? [] : TongKet::soLieu(max($tu, $dauGhi), $den)['ngay_trong'];
         return [
-            'tu' => $tu, 'den' => $den, 'nguon' => $chon, 'lap_luc' => date('Y-m-d H:i:s'),
+            'tu' => $tu, 'den' => $den, 'nguon' => $chon, 'truong' => $chiTruong, 'lap_luc' => date('Y-m-d H:i:s'),
             'so' => [
                 'hoan_thanh' => $dem(fn (array $x): bool => $x['hoan_thanh']),
                 'den_han' => $dung + $tre + $qua + $cho, 'dung_han' => $dung, 'tre' => $tre, 'qua_han' => $qua, 'chua_toi' => $cho,
@@ -79,7 +84,7 @@ final class BaoCao
             ],
             'theo_loai' => self::gom($ds, fn (array $x): array => [$x['loai_ten']]),
             'theo_du_an' => self::gom($ds, fn (array $x): array => [$x['du_an'] ?? 'Không thuộc dự án']),
-            'theo_nhan' => self::gom($ds, fn (array $x): array => $x['nhan']),
+            'theo_nhan' => self::gom($ds, fn (array $x): array => $x['thuoc'] === 'chua_ro' ? $x['nhan'] : [Truong::TEN[$x['thuoc']], ...$x['nhan']]),
             'theo_ky' => self::theoKy($ds, $tu, min($den, $homNay)),
             'chi_tiet' => $ds,
             'luu_y' => [
@@ -87,7 +92,7 @@ final class BaoCao
                 'dau_hop_viec' => $hv === null ? null : $hv['dau'], 'doc_hop_viec' => $hv !== null,
                 'chua_het_ky' => $den > $homNay, 'ngay_trong' => count($ngayTrong),
                 'uoc' => $dem(fn (array $x): bool => $x['uoc']), 'can_xem_lai' => $dem(fn (array $x): bool => $x['can_xem_lai']),
-                'trung' => $trung, 'rieng_tu' => $rieng, 'theo_nguon' => $theoNguon,
+                'trung' => $trung, 'rieng_tu' => $rieng, 'chua_ro' => $chuaRo, 'theo_nguon' => $theoNguon,
             ],
         ];
     }
@@ -180,7 +185,7 @@ final class BaoCao
                 'trang_thai' => $m['trang_thai'], 'du_an' => $m['du_an_ten'], 'nhan' => array_map(fn (string $n): string => '#' . $n, $m['nhan']),
                 // OPPM không ghi ngày hoàn thành thật.
                 'uoc' => $kieu === 'viec' && $m['trang_thai'] === 'xong' && $m['nguon'] === 'hop_viec', 'can_xem_lai' => $m['can_xem_lai'],
-                'rieng_tu' => $m['rieng_tu'] || $m['du_an_rieng_tu'],
+                'rieng_tu' => $m['rieng_tu'] || $m['du_an_rieng_tu'], 'thuoc' => $m['thuoc'],
             ];
         }
         return $ds;
@@ -208,10 +213,11 @@ final class BaoCao
             $da = $duAn[$t['project_id']] ?? null;
             // Việc có thể được tích xong ở Thu Ký trước khi Hộp việc đổi.
             $xong = $t['xong'] ?? ($m !== null && $m['trang_thai'] === 'xong' ? substr((string) ($m['xong_luc'] ?? $m['han']), 0, 10) : null);
+            $tenDa = $m['du_an_ten'] ?? $da['tieu_de'] ?? $hv['du_an'][$t['project_id']] ?? null;
             $ds[] = [
                 'kieu' => 'viec', 'id' => $m['id'] ?? null, 'khoa' => 'viec:' . $id, 'tieu_de' => $m['tieu_de'] ?? $t['title'], 'loai' => 'viec', 'loai_ten' => 'Việc trong Hộp việc',
                 'nguon' => $t['who'] === self::TOI ? 'hv_toi' : 'hv_khac', 'nguoi' => $t['who'], 'ngay' => null, 'den_ngay' => null, 'han' => $t['han'], 'xong' => $xong,
-                'trang_thai' => $xong === null ? 'mo' : 'xong', 'du_an' => $m['du_an_ten'] ?? $da['tieu_de'] ?? $hv['du_an'][$t['project_id']] ?? null,
+                'trang_thai' => $xong === null ? 'mo' : 'xong', 'du_an' => $tenDa, 'thuoc' => Truong::xet('viec:' . $id, $m['tieu_de'] ?? $t['title'], $tenDa, $m['nhan'] ?? [])['thuoc'],
                 'nhan' => array_merge($t['grp'] === '' ? [] : [$t['grp']], array_map(fn (string $n): string => '#' . $n, $m['nhan'] ?? [])),
                 'uoc' => $t['uoc'], 'can_xem_lai' => false,
                 'rieng_tu' => ($m['rieng_tu'] ?? false) || ($m['du_an_rieng_tu'] ?? false) || ($da['rieng_tu'] ?? false),
@@ -228,7 +234,7 @@ final class BaoCao
         $s = $b['so'];
         $ngay = fn (?string $n): ?array => $n === null ? null : ['ngay' => $n];
         $kq = ['dung_han' => 'Đúng hạn', 'tre' => 'Trễ hạn', 'qua_han' => 'Quá hạn, chưa xong', 'chua_toi' => 'Chưa tới hạn'];
-        $tong = [['Báo cáo công việc'], ['Từ ngày', $ngay($b['tu'])], ['Đến ngày', $ngay($b['den'])], ['Nguồn', implode('; ', array_map(fn (string $n): string => self::NGUON[$n], $b['nguon']))], [],
+        $tong = [['Báo cáo công việc'], ['Từ ngày', $ngay($b['tu'])], ['Đến ngày', $ngay($b['den'])], ['Nguồn', implode('; ', array_map(fn (string $n): string => self::NGUON[$n], $b['nguon'])) . ($b['truong'] ? ' (chỉ việc của trường)' : '')], [],
             [['dam' => 'Chỉ số'], ['dam' => 'Số']],
             ['Việc đã hoàn thành', $s['hoan_thanh']], ['Việc đến hạn trong kỳ', $s['den_han']], ['  Đúng hạn', $s['dung_han']], ['  Trễ hạn', $s['tre']], ['  Quá hạn, chưa xong', $s['qua_han']], ['  Chưa tới hạn', $s['chua_toi']],
             ['Tỷ lệ đúng hạn (%), không tính việc chưa tới hạn', $s['ty_le']], ['Họp và sự kiện', $s['gap']], ['  Đã đánh dấu xong', $s['gap_xong']], ['Quyết định đã ghi', $s['quyet_dinh']], []];

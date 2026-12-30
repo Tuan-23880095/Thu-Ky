@@ -256,3 +256,6 @@ a.nut{display:inline-flex;align-items:center;min-height:2.75rem;padding:.5rem .9
 .tieu-chi summary .mo{display:block;font-size:.9rem}
 .huong-dan{white-space:pre-wrap;font-size:.9rem}
 .danh-gia h2.nhom{margin-top:1.4rem}.danh-gia h2.nhom .mo{font:400 .9rem 'Be Vietnam Pro',system-ui,sans-serif}
+.phu .truong{border:1px solid currentColor;border-radius:.4rem;padding:0 .4rem;color:var(--lien-ket)}
+.the-thuoc{margin:.6rem 0}
+.the-thuoc button[aria-pressed=true]{border-color:var(--lien-ket);color:var(--lien-ket);font-weight:600}
