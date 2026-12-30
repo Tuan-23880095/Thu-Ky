@@ -261,7 +261,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [12, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [15, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -736,6 +736,85 @@ la('xoá thư giữ mục đã xem', [0, 404, 200], [goi('POST', 'api/thu/xoa')[
 goi('POST', 'api/thu/ngat');
 la('ngắt thì khoá hết hiệu lực', 401, $nap(['hoi' => true])['ma']);
 goi('POST', 'api/google/ngat');
+
+// Báo cáo theo khoảng ngày: dùng tháng 3/2025 để không lẫn với các phép thử khác
+$bc = fn (string $nguon = 'tu_ghi,hv_toi', string $tu = '2025-03-01', string $den = '2025-03-31'): array => goi('GET', "api/bao-cao?tu=$tu&den=$den&nguon=$nguon")['d'];
+la('kỳ trống: không có tỷ lệ thay vì 0%', [0, 0, null, true], [$bc()['so']['hoan_thanh'], $bc()['so']['den_han'], $bc()['so']['ty_le'], $bc()['luu_y']['dau_ghi'] === $homNay]);
+$ghiBc = fn (string $cau, array $x): array => goi('POST', 'api/ghi', ['cau' => $cau, 'sua' => $x + ['can_xem_lai' => false, 'rieng_tu' => false]])['d'];
+$xongBc = function (array $m, string $luc): void {
+    CSDL::chay('UPDATE muc SET trang_thai = "xong", xong_luc = ? WHERE id = ?', [$luc, $m['id']]);
+};
+$ghiBc('Dạy nhóm A', ['loai' => 'da_lam', 'ngay' => '2025-03-05', 'nhan' => ['kpi']]);
+$ghiBc('Ý hay', ['loai' => 'y_tuong', 'ngay' => '2025-03-05']);
+$xongBc($ghiBc('Nộp đề', ['loai' => 'thoi_han', 'han' => '2025-03-10']), '2025-03-10 22:00:00');
+$xongBc($ghiBc('Nộp điểm', ['loai' => 'thoi_han', 'han' => '2025-03-12']), '2025-04-02 08:00:00');
+$ghiBc('Nộp sổ', ['loai' => 'thoi_han', 'han' => '2025-03-20']);
+$xongBc($ghiBc('Việc tháng hai', ['loai' => 'thoi_han', 'han' => '2025-02-20']), '2025-03-02 08:00:00');
+$ghiBc('Họp tổ', ['loai' => 'hop', 'bat_dau' => '2025-03-07 08:00']);
+$ghiBc('Chuyện kín', ['loai' => 'da_lam', 'ngay' => '2025-03-06', 'rieng_tu' => true]);
+$daKin = $ghiBc('Dự án kín', ['loai' => 'du_an', 'bat_dau' => '2025-03-01', 'ket_thuc' => '2025-03-30', 'rieng_tu' => true]);
+$ghiBc('Con của dự án kín', ['loai' => 'da_lam', 'ngay' => '2025-03-06', 'du_an_id' => $daKin['id']]);
+$b = $bc();
+la('đếm đúng việc xong, đúng hạn, trễ, quá hạn', ['hoan_thanh' => 3, 'den_han' => 3, 'dung_han' => 1, 'tre' => 1, 'qua_han' => 1, 'chua_toi' => 0, 'ty_le' => 33, 'gap' => 1, 'gap_xong' => 0, 'quyet_dinh' => 0], $b['so']);
+la('mục riêng tư và con của dự án riêng tư không vào báo cáo', [false, 2], [str_contains(json_encode($b['chi_tiet'], JSON_UNESCAPED_UNICODE), 'kín'), $b['luu_y']['rieng_tu']]);
+la('việc xong ở kỳ sau tính cho kỳ sau', 1, $bc('tu_ghi', '2025-04-01', '2025-04-30')['so']['hoan_thanh']);
+la('nhãn thành tiêu chí', [['#kpi', 1]], array_map(fn (array $x): array => [$x['ten'], $x['hoan_thanh']], $b['theo_nhan']));
+la('tổng theo tuần khớp với tổng chung', [3, 1], [array_sum(array_column($b['theo_ky'], 'hoan_thanh')), array_sum(array_column($b['theo_ky'], 'gap'))]);
+
+$hv->exec("ALTER TABLE tasks ADD COLUMN grp TEXT DEFAULT ''");
+$hv->exec("ALTER TABLE tasks ADD COLUMN updated_at TEXT DEFAULT ''");
+$hv->exec('CREATE TABLE log (id INTEGER PRIMARY KEY, ts TEXT, actor TEXT, action TEXT, task_id TEXT, detail TEXT)');
+$hv->exec("INSERT INTO tasks (id, project_id, title, who, due, status, grp, updated_at) VALUES
+    ('b1', '', 'Duyệt đúng hạn', 'tuan', '2025-03-15', 'xong', 'Khảo thí', '2025-03-20T09:00:00+07:00'), ('b2', '', 'AI làm', 'claude', '2025-03-15', 'xong', '', '2025-03-14T09:00:00+07:00'),
+    ('b3', '', 'Nộp đề', 'tuan', '', 'xong', '', '2025-03-10T09:00:00+07:00'), ('b4', '', 'Bản đã giấu', 'tuan', '2025-03-15', 'xong', '', '2025-03-14T09:00:00+07:00')");
+$hv->exec("INSERT INTO log (ts, action, task_id) VALUES ('2025-03-14T20:00:00+00:00', 'approve', 'b1')");
+$giau = $ghiBc('Bản đã giấu', ['loai' => 'thoi_han', 'han' => '2025-03-15', 'rieng_tu' => true]);
+goi('POST', "api/muc/{$giau['id']}/hop-viec", ['viec' => 'b4']);
+$b = $bc();
+$b1 = array_values(array_filter($b['chi_tiet'], fn (array $x): bool => $x['tieu_de'] === 'Duyệt đúng hạn'))[0];
+la('ngày xong là lúc duyệt, đổi về giờ Việt Nam', ['2025-03-15', 'dung_han', ['Khảo thí'], false], [$b1['xong'], $b1['ket_qua'], $b1['nhan'], $b1['uoc']]);
+la('việc trùng tên trùng ngày đếm một lần; việc của AI để riêng; bản riêng tư vẫn giấu', [4, 1, 1, 3], [$b['so']['hoan_thanh'], $b['luu_y']['trung'], $b['luu_y']['theo_nguon']['hv_khac'], $b['luu_y']['rieng_tu']]);
+la('tích thêm việc của AI', 5, $bc('tu_ghi,hv_toi,hv_khac')['so']['hoan_thanh']);
+la('khoảng ngày sai', [422, 422, 422], [goi('GET', 'api/bao-cao?tu=2025-03-31&den=2025-03-01')['ma'], goi('GET', 'api/bao-cao?tu=2020-01-01&den=2025-03-01')['ma'], goi('GET', 'api/bao-cao/xlsx?tu=x&den=2025-03-01')['ma']]);
+file_put_contents("$tam/bc.xlsx", goi('GET', 'api/bao-cao/xlsx?tu=2025-03-01&den=2025-03-31')['tho']);
+$z = new ZipArchive();
+la('tệp Excel mở được', true, $z->open("$tam/bc.xlsx"));
+$chiTiet = (string) $z->getFromName('xl/worksheets/sheet5.xml');
+la('tệp Excel: năm trang, XML đúng, không có mục riêng tư', [5, true, true, false], [substr_count((string) $z->getFromName('xl/workbook.xml'), '<sheet '), simplexml_load_string($chiTiet) !== false, str_contains($chiTiet, 'Duyệt đúng hạn'), str_contains($chiTiet, 'kín') || str_contains($chiTiet, 'giấu')]);
+// Hồ sơ đánh giá: vẫn dùng dữ liệu tháng 3/2025
+$bang = "STT\tNội dung\tMức điểm\nA\tGiảng dạy\tTối đa 35\n1.1\t\"Dạy trên lớp\nQuy đổi theo phụ lục\"\t0,05/giờ\tdạy nhóm\n5.5\tCông tác coi thi\t+0,5/buổi\tkhảo thí, nộp đề\n7\tHọp đầy đủ\t4/năm\n";
+$dg = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ thử', 'tu' => '2025-03-01', 'den' => '2025-03-31'])['d'];
+$idDg = $dg['ky']['id'];
+$dg = goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => $bang])['d'];
+la('dán bảng Excel thành tiêu chí, ô nhiều dòng tách hướng dẫn', [['A', '1.1', '5.5', '7'], [true, false, false, false], 'Quy đổi theo phụ lục'], [array_column($dg['tieu_chi'], 'ma'), array_column($dg['tieu_chi'], 'muc_lon'), $dg['tieu_chi'][1]['huong_dan']]);
+[, $tcDay, $tcThi, $tcHop] = array_column($dg['tieu_chi'], 'id');
+$viecDg = array_column($dg['viec'], null, 'tieu_de');
+la('từ khoá chỉ gợi ý, chưa xếp vào hồ sơ', [$tcDay, $tcThi, $tcThi, null, null], [$viecDg['Dạy nhóm A']['goi_y'], $viecDg['Nộp đề']['goi_y'], $viecDg['Duyệt đúng hạn']['goi_y'], $viecDg['Họp tổ']['goi_y'], $viecDg['Dạy nhóm A']['tieu_chi_id']]);
+la('việc chưa xong, ý tưởng, mục riêng tư không hiện', [false, false, false, false], [isset($viecDg['Nộp sổ']), isset($viecDg['Ý hay']), isset($viecDg['Chuyện kín']), isset($viecDg['Bản đã giấu'])]);
+goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => [$viecDg['Duyệt đúng hạn']['khoa']], 'vao' => $tcThi]);
+$dg = goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => [$viecDg['Họp tổ']['khoa']], 'vao' => 'bo'])['d'];
+$viecDg = array_column($dg['viec'], null, 'tieu_de');
+la('xếp vào tiêu chí và không đưa vào hồ sơ', [$tcThi, true, null], [$viecDg['Duyệt đúng hạn']['tieu_chi_id'], $viecDg['Họp tổ']['bo'], $viecDg['Họp tổ']['tieu_chi_id']]);
+$tcMoi = goi('PATCH', "api/danh-gia/tieu-chi/$tcHop", ['noi_dung' => '=Họp 4 buổi', 'du_lieu' => '4', 'phien_ban' => $dg['tieu_chi'][3]['phien_ban']])['d'];
+la('soạn nội dung, chặn ghi đè bản cũ', ['=Họp 4 buổi', 409], [$tcMoi['noi_dung'], goi('PATCH', "api/danh-gia/tieu-chi/$tcHop", ['noi_dung' => 'cũ', 'phien_ban' => 1])['ma']]);
+$dg = goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => "1\tTiêu chí mới\n2\tcông tác COI THI\t+1/buổi"])['d'];
+la('mẫu đổi: tiêu chí trùng tên giữ việc và từ khoá, tiêu chí đã soạn không bị xoá, tiêu chí trống thì bỏ', [['Tiêu chí mới', 'công tác COI THI', 'Họp đầy đủ'], $tcThi, 'khảo thí, nộp đề', ['Họp đầy đủ']], [array_column($dg['tieu_chi'], 'ten'), array_column($dg['viec'], 'tieu_chi_id', 'tieu_de')['Duyệt đúng hạn'], $dg['tieu_chi'][1]['tu_khoa'], $dg['giu_lai']]);
+file_put_contents("$tam/dg.xlsx", goi('GET', "api/danh-gia/$idDg/xlsx")['tho']);
+$z = new ZipArchive();
+$z->open("$tam/dg.xlsx");
+$trangDg = (string) $z->getFromName('xl/worksheets/sheet1.xml') . $z->getFromName('xl/worksheets/sheet2.xml');
+la('Excel: có việc đã xếp, không có việc bỏ ra hay việc mới gợi ý, chữ không thành công thức', [true, false, false, true, false], [str_contains($trangDg, 'Duyệt đúng hạn'), str_contains($trangDg, 'Họp tổ'), str_contains($trangDg, 'Dạy nhóm A'), str_contains($trangDg, '=Họp 4 buổi'), str_contains($trangDg, '<f>')]);
+$sau = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ sau', 'tu' => '2025-04-01', 'den' => '2025-04-30', 'theo' => $idDg])['d'];
+la('kỳ sau chép tiêu chí, không chép nội dung', [3, ['', '', '']], [count($sau['tieu_chi']), array_column($sau['tieu_chi'], 'noi_dung')]);
+la('đầu vào sai', [422, 422, 404, 422, 404], [goi('POST', 'api/danh-gia', ['ten' => '', 'tu' => '2025-04-01', 'den' => '2025-04-30'])['ma'], goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => " \n"])['ma'],
+    goi('POST', "api/danh-gia/{$sau['ky']['id']}/viec", ['khoa' => ['muc:1'], 'vao' => $tcThi])['ma'], goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => ["x' OR 1"], 'vao' => 'bo'])['ma'], goi('GET', 'api/danh-gia/999')['ma']]);
+$dl = ThuKy\SaoLuu::duLieu()['bang'];
+la('bản sao lưu có hồ sơ đánh giá', [2, 6, 2], [count($dl['danh_gia']), count($dl['danh_gia_tieu_chi']), count($dl['danh_gia_viec'])]);
+la('xoá kỳ', [1, 404], [count(goi('DELETE', "api/danh-gia/{$sau['ky']['id']}")['d']), goi('GET', "api/danh-gia/{$sau['ky']['id']}")['ma']]);
+
+rename("$tam/hopviec.sqlite", "$tam/an.sqlite");
+la('không đọc được Hộp việc thì nói rõ', [false, 3], [$bc()['luu_y']['doc_hop_viec'], $bc()['so']['hoan_thanh']]);
+rename("$tam/an.sqlite", "$tam/hopviec.sqlite");
 
 // Khoá khi sai nhiều lần, đổi mật khẩu
 la('đổi mật khẩu', 200, goi('POST', 'api/doi-mat-khau', ['cu' => 'mật khẩu để thử', 'moi' => 'mật khẩu thứ hai'])['ma']);

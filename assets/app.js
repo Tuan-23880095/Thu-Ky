@@ -504,7 +504,7 @@
       } catch (e) { baoLoi(e); }
     });
     const hop = h('section.tong-ket', {}, h('h2', {}, ky === 'ngay' ? 'Tổng kết ngày' : 'Tổng kết tuần'), o,
-      h('div.hang', {}, nutNhap, ky === 'ngay' && h('a', { href: '#/tuan/' + ngay }, 'Xem cả tuần'), tt));
+      h('div.hang', {}, nutNhap, ky === 'ngay' && h('a', { href: '#/tuan/' + ngay }, 'Xem cả tuần'), h('a', { href: '#/bao-cao' }, 'Báo cáo theo khoảng ngày'), h('a', { href: '#/danh-gia' }, 'Hồ sơ đánh giá'), tt));
     o.disabled = true;
     goi('GET', `tong-ket/${ky}/${ngay}`).then((d) => {
       if (luot !== doiManHinh) return;
@@ -539,6 +539,241 @@
       h('button.tron', { ariaLabel: 'Tuần sau', title: 'Tuần sau', onclick: () => den(congNgay(ngay, 7)) }, '›')),
     oTongKet('tuan', ngay, luot, ve), sl);
     lamMoi = () => goi('GET', 'tong-ket/tuan/' + ngay).then((d) => { if (luot === doiManHinh) ve(d); }, baoLoi);
+  }
+
+  // ---- Báo cáo ----
+
+  const NGUON_BC = [['tu_ghi', 'Tự ghi trong Thu Ký'], ['hv_toi', 'Hộp việc, giao cho tôi'], ['hv_khac', 'Hộp việc, giao cho trợ lý AI'], ['google', 'Google Calendar'], ['thu', 'Thư trường']];
+  const KET_QUA = { dung_han: 'Đúng hạn', tre: 'Trễ hạn', qua_han: 'Quá hạn, chưa xong', chua_toi: 'Chưa tới hạn' };
+  let nhoBaoCao = null; // giữ khoảng ngày và nguồn đã chọn khi sang màn hình khác
+
+  function manBaoCao() {
+    const luot = ++doiManHinh;
+    const nay = homNay();
+    const cuoiThang = (n) => congNgay(chuoiNgay(new Date(+n.slice(0, 4), +n.slice(5, 7), 1)), -1);
+    const dauThang = nay.slice(0, 8) + '01';
+    const thangTruoc = congNgay(dauThang, -1);
+    const dauQuy = nay.slice(0, 5) + String(Math.floor((nay.slice(5, 7) - 1) / 3) * 3 + 1).padStart(2, '0') + '-01';
+    const dauTuan = congNgay(nay, -((new Date(nay + 'T00:00').getDay() + 6) % 7));
+    const SAN = [['Tuần này', dauTuan, congNgay(dauTuan, 6)], ['Tháng này', dauThang, cuoiThang(nay)], ['Tháng trước', thangTruoc.slice(0, 8) + '01', thangTruoc],
+      ['Quý này', dauQuy, cuoiThang(congNgay(dauQuy, 70))], ['Năm nay', nay.slice(0, 5) + '01-01', nay.slice(0, 5) + '12-31']];
+    nhoBaoCao ||= { tu: dauThang, den: cuoiThang(nay), nguon: ['tu_ghi', 'hv_toi'] };
+    const y = nhoBaoCao;
+    const vn = (n) => (n ? n.slice(8, 10) + '/' + n.slice(5, 7) + '/' + n.slice(0, 4) : '');
+    const tu = h('input', { type: 'date', value: y.tu, required: true });
+    const den = h('input', { type: 'date', value: y.den, required: true });
+    const nutSan = SAN.map(([ten, a, b]) => h('button', { type: 'button', onclick: () => { tu.value = a; den.value = b; doi(); } }, ten));
+    const oNguon = NGUON_BC.map(([ma, ten]) => ({ ma, ten, so: h('span.mo'), o: h('input', { type: 'checkbox', value: ma, checked: y.nguon.includes(ma), onchange: () => doi() }) }));
+    const kq = h('div.bao-cao', {}, h('p.dang-tai', {}, 'Đang tải…'));
+    let lan = 0;
+    const doi = () => {
+      Object.assign(y, { tu: tu.value, den: den.value, nguon: oNguon.filter((x) => x.o.checked).map((x) => x.ma) });
+      SAN.forEach(([, a, b], i) => nutSan[i].setAttribute('aria-pressed', String(a === y.tu && b === y.den)));
+      tai();
+    };
+    const bang = (ten, cot, dong) => h('div.cuon', {}, h('table', {}, h('caption', {}, ten), h('thead', {}, h('tr', {}, cot.map((c) => h('th', { scope: 'col' }, c)))),
+      h('tbody', {}, dong.map((d) => h('tr', {}, d.map((c, i) => (i ? h('td', {}, c) : h('th', { scope: 'row' }, c))))))));
+    const so = (n, chu, phu) => h('div', {}, h('strong', {}, n), h('span', {}, chu), phu && h('span.mo', {}, phu));
+    const ve = (d) => {
+      const s = d.so; const l = d.luu_y;
+      const COT = ['Hoàn thành', 'Đến hạn', 'Đúng hạn', 'Họp, sự kiện'];
+      const hang = (ds) => ds.map((x) => [x.ten, x.hoan_thanh, x.den_han, x.dung_han, x.gap]);
+      for (const x of oNguon) x.so.textContent = ` (${l.theo_nguon[x.ma]})`;
+      const luuY = [
+        l.dau_ghi && `Thu Ký có ghi chép từ ${vn(l.dau_ghi)}. Trước ngày đó số liệu tự ghi còn thiếu${l.dau_hop_viec && d.nguon.some((n) => n.startsWith('hv_')) ? `; việc trong Hộp việc có từ ${vn(l.dau_hop_viec)}` : ''}.`,
+        l.chua_het_ky && `Kỳ báo cáo chưa kết thúc, số liệu tính tới ${gio(d.lap_luc)} ngày ${vn(d.lap_luc)}.`,
+        l.uoc > 0 && `${l.uoc} việc không có ngày duyệt xong, lấy ngày cập nhật cuối làm ngày xong.`,
+        !l.doc_hop_viec && 'Chưa đọc được Hộp việc, báo cáo thiếu các việc ở đó.'].filter(Boolean);
+      const rieng = [
+        l.rieng_tu > 0 && `${l.rieng_tu} mục riêng tư trong kỳ không được tính và không có trong báo cáo.`,
+        l.trung > 0 && `${l.trung} mục trùng tên, trùng ngày chỉ đếm một lần.`,
+        l.can_xem_lai > 0 && `${l.can_xem_lai} mục còn trong khay Cần xem lại, có thể sai loại hoặc sai ngày.`,
+        l.ngay_trong > 0 && `${l.ngay_trong} ngày làm việc trong kỳ chưa có ghi chép.`].filter(Boolean);
+      kq.replaceChildren(...[
+        h('h2.ten-bc', {}, `Báo cáo công việc từ ${vn(d.tu)} đến ${vn(d.den)}`),
+        d.chi_tiet.length === 0 && h('p.trong', {}, 'Không có mục nào trong khoảng này với các nguồn đã chọn.'),
+        h('div.con-so', {},
+          so(s.hoan_thanh, 'việc đã hoàn thành'),
+          so(s.ty_le === null ? '–' : s.ty_le + '%', 'đúng hạn', s.den_han ? `${s.dung_han} đúng, ${s.tre} trễ, ${s.qua_han} quá hạn chưa xong${s.chua_toi ? `, ${s.chua_toi} chưa tới hạn (không tính)` : ''}` : 'Không có việc nào đến hạn'),
+          so(s.gap, 'họp và sự kiện', s.gap ? `${s.gap_xong} đã đánh dấu xong` : '')),
+        luuY.length > 0 && h('ul.luu-y', {}, luuY.map((c) => h('li', {}, c))),
+        rieng.length > 0 && h('details.khong-in', {}, h('summary', {}, 'Ghi chú cho riêng bạn, không in ra'), h('ul', {}, rieng.map((c) => h('li', {}, c)))),
+        d.theo_loai.length > 0 && bang('Theo loại', ['Loại', ...COT], hang(d.theo_loai)),
+        d.theo_du_an.length > 0 && bang('Theo dự án', ['Dự án', ...COT], hang(d.theo_du_an)),
+        d.theo_nhan.length > 0 && bang('Theo nhãn và nhóm', ['Nhãn, nhóm', ...COT], hang(d.theo_nhan)),
+        d.theo_ky.length > 1 && bang(d.theo_ky[0].thang ? 'Theo tháng' : 'Theo tuần', [d.theo_ky[0].thang ? 'Tháng' : 'Tuần', 'Hoàn thành', 'Họp, sự kiện'],
+          d.theo_ky.map((x) => [x.thang ? x.tu.slice(5, 7) + '/' + x.tu.slice(0, 4) : `${vn(x.tu).slice(0, 5)} đến ${vn(x.den).slice(0, 5)}`, x.hoan_thanh, x.gap])),
+        d.chi_tiet.length > 0 && h('details.chi-tiet', { open: true }, h('summary', {}, `Danh sách (${d.chi_tiet.length})`),
+          bang('', ['Nội dung', 'Ngày', 'Loại', 'Dự án', 'Hạn', 'Kết quả'], d.chi_tiet.map((x) => [
+            x.id ? h('button.chu', { type: 'button', onclick: () => moMuc(x) }, x.tieu_de) : x.tieu_de, vn(x.ngay || x.xong || x.han), x.loai_ten, x.du_an || '', vn(x.han),
+            x.ket_qua ? KET_QUA[x.ket_qua] : x.hoan_thanh || x.trang_thai === 'xong' ? 'Hoàn thành' : ''])))].filter(Boolean));
+    };
+    const tai = async () => {
+      if (!tu.value || !den.value) return;
+      const n = ++lan;
+      const duoi = `?tu=${y.tu}&den=${y.den}&nguon=${y.nguon.join(',')}`;
+      nutExcel.href = GOC + 'api/bao-cao/xlsx' + duoi;
+      try {
+        const d = await goi('GET', 'bao-cao' + duoi);
+        if (n === lan && luot === doiManHinh) ve(d);
+      } catch (e) { if (n === lan && luot === doiManHinh) { baoLoi(e); kq.replaceChildren(h('p.trong', {}, e.message)); } }
+    };
+    const nutExcel = h('a.nut', { download: '' }, 'Tải Excel');
+    tu.addEventListener('change', doi); den.addEventListener('change', doi);
+    khung('ngay', h('h1.khong-in', {}, 'Báo cáo theo khoảng ngày'),
+      h('div.chon-bc', {}, h('div.hang', {}, nutSan), h('div.hang', {}, h('label.o', {}, 'Từ ngày', tu), h('label.o', {}, 'Đến ngày', den)),
+        h('fieldset', {}, h('legend', {}, 'Tính việc từ'), oNguon.map((x) => h('label.tich', {}, x.o, h('span', {}, x.ten, x.so)))),
+        h('div.hang', {}, nutExcel, h('button', { type: 'button', onclick: () => print() }, 'In hoặc lưu PDF'))), kq);
+    document.title = 'Báo cáo · Thu Ký';
+    lamMoi = tai;
+    doi();
+  }
+
+  // ---- Hồ sơ đánh giá hằng năm ----
+
+  function manDanhGia(id) {
+    const luot = ++doiManHinh;
+    const vn = (n) => (n ? n.slice(8, 10) + '/' + n.slice(5, 7) + '/' + n.slice(0, 4) : '');
+    const cho = h('div.danh-gia', {}, h('p.dang-tai', {}, 'Đang tải…'));
+    const oKy = (k = {}) => {
+      const ten = h('input', { value: k.ten || '', maxLength: 200, required: true, placeholder: 'Đánh giá viên chức năm 2027' });
+      const tu = h('input', { type: 'date', value: k.tu || '', required: true });
+      const den = h('input', { type: 'date', value: k.den || '', required: true });
+      return { el: [h('label.o', {}, 'Tên kỳ', ten), h('div.hang', {}, h('label.o', {}, 'Từ ngày', tu), h('label.o', {}, 'Đến ngày', den))], doc: () => ({ ten: ten.value, tu: tu.value, den: den.value }) };
+    };
+    document.title = 'Hồ sơ đánh giá · Thu Ký';
+
+    if (!id) {
+      khung('ngay', h('h1', {}, 'Hồ sơ đánh giá hằng năm'), h('p.mo', {}, 'Mỗi kỳ có bộ tiêu chí riêng, sửa được khi mẫu đổi. Việc trong Thu Ký và Hộp việc được xếp vào từng tiêu chí để soạn phần kê khai.'), cho);
+      lamMoi = async () => {
+        try {
+          const ds = await goi('GET', 'danh-gia');
+          if (luot !== doiManHinh) return;
+          const o = oKy();
+          const theo = h('select', {}, h('option', { value: '' }, 'Bắt đầu trống, dán tiêu chí từ Excel'), ds.map((k) => h('option', { value: k.id }, 'Chép tiêu chí của: ' + k.ten)));
+          if (ds.length) theo.value = ds[0].id;
+          const form = h('form', { onsubmit: async (e) => {
+            e.preventDefault();
+            try { location.hash = '#/danh-gia/' + (await goi('POST', 'danh-gia', { ...o.doc(), ...(theo.value ? { theo: +theo.value } : {}) })).ky.id; } catch (l) { baoLoi(l); }
+          } }, h('h2', {}, 'Tạo kỳ mới'), ...o.el, ds.length > 0 && h('label.o', {}, 'Bộ tiêu chí', theo), h('div', {}, h('button.chinh', { type: 'submit' }, 'Tạo kỳ')));
+          cho.replaceChildren(ds.length ? h('ul.du-an', {}, ds.map((k) => h('li', {}, h('a.ten', { href: '#/danh-gia/' + k.id }, k.ten), h('p.mo', {}, `${vn(k.tu)} đến ${vn(k.den)}, ${k.so} dòng tiêu chí.`))))
+            : h('p.trong', {}, 'Chưa có kỳ đánh giá nào.'), form);
+        } catch (e) { baoLoi(e); }
+      };
+      lamMoi();
+      return;
+    }
+
+    const nhap = new Map(); // chữ đang gõ chưa lưu, để vẽ lại trang không làm mất
+    const mo = new Set(); const chon = new Set(); let loc = { chu: '', nguon: '' };
+    let d;
+    const tenTc = (t) => (t.ma ? t.ma + ' ' : '') + (t.ten.length > 90 ? t.ten.slice(0, 88) + '…' : t.ten);
+    const chonTc = (tt = {}) => h('select', tt, h('option', { value: '' }, 'Chọn tiêu chí…'), h('option', { value: 'bo' }, 'Không đưa vào hồ sơ'),
+      d.tieu_chi.map((t) => h('option', { value: t.id, disabled: t.muc_lon }, tenTc(t))));
+    const xep = async (khoa, vao, bao) => {
+      try { d = await goi('POST', `danh-gia/${id}/viec`, { khoa, vao }); khoa.forEach((k) => chon.delete(k)); if (luot === doiManHinh) ve(); if (bao) thongBao(bao); } catch (e) { baoLoi(e); }
+    };
+    const dongViec = (v, ...nut) => h('div', {}, h('div', {}, v.tieu_de), h('div.mo', {}, [vn(v.ngay), (NGUON_BC.find(([m]) => m === v.nguon) || [])[1], v.du_an, v.chua_chac && 'kiểm lại ngày hoặc kết quả'].filter(Boolean).join(' · ')), nut);
+
+    const veChuaXep = () => {
+      const chua = d.viec.filter((v) => !v.tieu_chi_id && !v.bo);
+      const hop = h('section');
+      const veDs = () => {
+        const tim = loc.chu.trim().toLowerCase();
+        const ds = chua.filter((v) => (!loc.nguon || v.nguon === loc.nguon) && (!tim || (v.tieu_de + ' ' + (v.du_an || '')).toLowerCase().includes(tim)));
+        const goiY = ds.filter((v) => v.goi_y);
+        const dem = h('span'); const vao = chonTc({ ariaLabel: 'Xếp việc đã chọn vào' });
+        const capNhat = () => { dem.textContent = `Đã chọn ${ds.filter((v) => chon.has(v.khoa)).length} việc`; };
+        const tich = h('input', { type: 'checkbox', checked: ds.length > 0 && ds.every((v) => chon.has(v.khoa)), onchange: () => { ds.forEach((v) => (tich.checked ? chon.add(v.khoa) : chon.delete(v.khoa))); veDs(); } });
+        capNhat();
+        than.replaceChildren(...[
+          ds.length > 0 && h('div.hang.thanh-xep', {}, h('label.tich', {}, tich, dem), vao, h('button.chinh', { type: 'button', onclick: () => {
+            const k = ds.filter((v) => chon.has(v.khoa)).map((v) => v.khoa);
+            if (!k.length || !vao.value) { thongBao('Tích chọn việc và chọn tiêu chí trước.'); return; }
+            xep(k, vao.value === 'bo' ? 'bo' : +vao.value, `Đã xếp ${k.length} việc.`);
+          } }, 'Xếp')),
+          goiY.length > 0 && h('p.mo', {}, `${goiY.length} việc có gợi ý theo từ khoá. Gợi ý chưa vào hồ sơ cho tới khi bạn bấm nhận.`),
+          h('ul.ds-viec', {}, [...goiY, ...ds.filter((v) => !v.goi_y)].slice(0, 200).map((v) => h('li', {}, h('input', { type: 'checkbox', checked: chon.has(v.khoa), ariaLabel: 'Chọn ' + v.tieu_de, onchange: (e) => { if (e.target.checked) chon.add(v.khoa); else chon.delete(v.khoa); capNhat(); } }),
+            dongViec(v, v.goi_y && h('button.chu', { type: 'button', onclick: () => xep([v.khoa], v.goi_y) }, 'Nhận: ' + tenTc(d.tieu_chi.find((t) => t.id === v.goi_y))))))),
+          ds.length > 200 && h('p.mo', {}, `Đang hiện 200 trong ${ds.length} việc. Xếp bớt hoặc lọc để thấy phần còn lại.`),
+          ds.length === 0 && h('p.trong', {}, chua.length ? 'Không có việc nào khớp bộ lọc.' : 'Mọi việc trong kỳ đã được xếp.')].filter(Boolean));
+      };
+      const than = h('div');
+      const o = h('input', { type: 'search', value: loc.chu, placeholder: 'Lọc theo tên việc, dự án', ariaLabel: 'Lọc việc', oninput: () => { loc.chu = o.value; veDs(); } });
+      const ng = h('select', { ariaLabel: 'Nguồn', onchange: () => { loc.nguon = ng.value; veDs(); } }, h('option', { value: '' }, 'Mọi nguồn'), NGUON_BC.map(([m, t]) => h('option', { value: m }, `${t} (${chua.filter((v) => v.nguon === m).length})`)));
+      ng.value = loc.nguon;
+      veDs();
+      hop.append(h('h2', {}, `Việc chưa xếp (${chua.length})`), h('div.hang.loc', {}, o, ng), than);
+      return hop;
+    };
+
+    const veTieuChi = (t) => {
+      if (t.muc_lon) return h('h2.nhom', {}, tenTc(t), t.muc_diem && h('span.mo', {}, ' ' + t.muc_diem));
+      const viec = d.viec.filter((v) => v.tieu_chi_id === t.id);
+      const n = nhap.get(t.id) || {};
+      const o = {
+        du_lieu: h('input', { value: n.du_lieu ?? t.du_lieu, maxLength: 200, placeholder: 'Số giờ, số buổi, tỷ lệ… theo số liệu chính thức' }),
+        noi_dung: h('textarea', { value: n.noi_dung ?? t.noi_dung, rows: 5, maxLength: 8000 }),
+        tu_khoa: h('input', { value: n.tu_khoa ?? t.tu_khoa, maxLength: 1000, placeholder: 'coi thi, gác thi' }) };
+      const nho = () => nhap.set(t.id, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.value])));
+      Object.values(o).forEach((x) => x.addEventListener('input', nho));
+      const el = h('details.tieu-chi', { open: mo.has(t.id), ontoggle: () => { if (el.open) mo.add(t.id); else mo.delete(t.id); } },
+        h('summary', {}, h('span', {}, t.ma && h('b', {}, t.ma + ' '), t.ten), h('span.mo', {}, [t.muc_diem, viec.length ? viec.length + ' việc' : '', t.noi_dung ? 'đã soạn' : 'trống', nhap.has(t.id) ? 'chưa lưu' : ''].filter(Boolean).join(' · '))),
+        t.huong_dan && h('p.mo.huong-dan', {}, t.huong_dan),
+        viec.length > 0 && h('ul.ds-viec', {}, viec.map((v) => h('li', {}, dongViec(v, h('button.chu', { type: 'button', onclick: () => xep([v.khoa], '') }, 'Bỏ ra'))))),
+        h('label.o', {}, 'Dữ liệu', o.du_lieu), h('label.o', {}, 'Diễn giải, minh chứng', o.noi_dung), h('label.o', {}, 'Từ khoá để gợi ý việc, cách nhau bằng dấu phẩy', o.tu_khoa),
+        h('div.hang', {}, h('button.chinh', { type: 'button', onclick: async () => {
+          try {
+            const moi = await goi('PATCH', 'danh-gia/tieu-chi/' + t.id, { ...Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.value])), phien_ban: t.phien_ban });
+            nhap.delete(t.id);
+            if (moi.tu_khoa !== t.tu_khoa) d = await goi('GET', 'danh-gia/' + id); else Object.assign(t, moi);
+            if (luot === doiManHinh) ve();
+            thongBao('Đã lưu.');
+          } catch (e) { baoLoi(e); }
+        } }, 'Lưu'), viec.length > 0 && h('button', { type: 'button', onclick: () => {
+          const them = viec.map((v) => `- ${v.tieu_de} (${vn(v.ngay)})`).filter((x) => !o.noi_dung.value.includes(x));
+          o.noi_dung.value = [o.noi_dung.value.trimEnd(), ...them].filter(Boolean).join('\n'); nho();
+        } }, 'Chèn danh sách việc')));
+      return el;
+    };
+
+    const veSuaBo = () => {
+      const bao = (x) => (/["\n\t]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x);
+      const o = h('textarea', { rows: 10, wrap: 'off', spellcheck: false, value: d.tieu_chi.map((t) => [t.ma, t.huong_dan ? t.ten + '\n' + t.huong_dan : t.ten, t.muc_diem, t.tu_khoa].map(bao).join('\t')).join('\n') });
+      return h('details', { open: d.tieu_chi.length === 0 }, h('summary', {}, 'Bộ tiêu chí của kỳ này'),
+        h('p.mo', {}, 'Mẫu đổi thì mở tệp Excel mới, bôi đen các cột STT, Nội dung, Mức điểm rồi dán đè vào đây. Cột thứ tư là từ khoá, có thể bỏ. Tiêu chí trùng tên giữ nguyên nội dung và việc đã xếp.'), h('label.o', {}, 'Bảng tiêu chí', o),
+        h('div', {}, h('button.chinh', { type: 'button', onclick: async () => {
+          try {
+            d = await goi('PUT', `danh-gia/${id}/tieu-chi`, { bang: o.value });
+            if (luot === doiManHinh) ve();
+            thongBao(d.giu_lai.length ? `Đã lưu. ${d.giu_lai.length} tiêu chí không còn trong bảng nhưng đã có nội dung, được giữ ở cuối.` : 'Đã lưu bộ tiêu chí.');
+          } catch (e) { baoLoi(e); }
+        } }, 'Lưu bộ tiêu chí')));
+    };
+
+    const ve = () => {
+      const k = d.ky; const l = d.luu_y; const o = oKy(k);
+      const bo = d.viec.filter((v) => v.bo);
+      const luuY = [l.dau_ghi && `Thu Ký có ghi chép từ ${vn(l.dau_ghi)}${l.dau_hop_viec ? `, Hộp việc từ ${vn(l.dau_hop_viec)}` : ''}. Việc trước đó phải tự kê.`, l.chua_het_ky && 'Kỳ này chưa kết thúc.', !l.doc_hop_viec && 'Chưa đọc được Hộp việc.',
+        l.rieng_tu > 0 && `${l.rieng_tu} mục riêng tư không hiện ở đây.`].filter(Boolean);
+      cho.replaceChildren(...[
+        h('p', {}, h('a', { href: '#/danh-gia' }, '‹ Mọi kỳ')), h('h1', {}, k.ten), h('p.mo', {}, `${vn(k.tu)} đến ${vn(k.den)}`),
+        luuY.length > 0 && h('ul.luu-y', {}, luuY.map((c) => h('li', {}, c))),
+        h('div.hang', {}, h('a.nut', { href: GOC + `api/danh-gia/${id}/xlsx`, download: '' }, 'Tải Excel')),
+        veSuaBo(), d.tieu_chi.length > 0 && veChuaXep(),
+        d.tieu_chi.length > 0 && h('section', {}, h('h2', {}, 'Nội dung theo tiêu chí'), d.tieu_chi.map(veTieuChi)),
+        bo.length > 0 && h('details', {}, h('summary', {}, `Không đưa vào hồ sơ (${bo.length})`), h('ul.ds-viec', {}, bo.map((v) => h('li', {}, dongViec(v, h('button.chu', { type: 'button', onclick: () => xep([v.khoa], '') }, 'Trả lại')))))),
+        h('details', {}, h('summary', {}, 'Sửa tên, ngày hoặc xoá kỳ'), ...o.el, h('div.hang', {}, h('button.chinh', { type: 'button', onclick: async () => { try { d = await goi('PUT', 'danh-gia/' + id, o.doc()); ve(); thongBao('Đã lưu.'); } catch (e) { baoLoi(e); } } }, 'Lưu'),
+          h('button.nguy', { type: 'button', onclick: async (e) => {
+            if (!e.target.dataset.chac) { e.target.dataset.chac = '1'; e.target.textContent = 'Bấm lần nữa để xoá cả nội dung đã soạn'; return; }
+            try { await goi('DELETE', 'danh-gia/' + id); location.hash = '#/danh-gia'; } catch (l2) { baoLoi(l2); }
+          } }, 'Xoá kỳ')))].filter(Boolean));
+    };
+    khung('ngay', cho);
+    lamMoi = async () => {
+      try { const x = await goi('GET', 'danh-gia/' + id); if (luot === doiManHinh) { d = x; ve(); } } catch (e) { if (e.ma === 404) location.hash = '#/danh-gia'; baoLoi(e); }
+    };
+    lamMoi();
   }
 
   // ---- Dự án ----
@@ -1342,6 +1577,8 @@
     else if (trang === 'du-an') manDuAn(/^\d+$/.test(thamSo || '') ? thamSo : null);
     else if (trang === 'tuan') manTuan(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
     else if (trang === 'so') manSo(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
+    else if (trang === 'bao-cao') manBaoCao();
+    else if (trang === 'danh-gia') manDanhGia(/^\d+$/.test(thamSo || '') ? thamSo : null);
     else if (trang === 'co-van') manCoVan();
     else if (trang === 'tim') manTim();
     else if (trang === 'cai-dat') manCaiDat();

@@ -46,6 +46,46 @@ final class HopViec
         }
     }
 
+    /** Mọi việc kèm ngày xong thật (lúc được duyệt), để làm báo cáo. null khi không đọc được. */
+    public static function deBaoCao(): ?array
+    {
+        try {
+            $db = self::mo();
+            if ($db === null) {
+                return null;
+            }
+            $db->beginTransaction();
+            $coLog = $db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'log'")->fetchColumn();
+            $duyet = $coLog ? $db->query("SELECT task_id, MAX(ts) FROM log WHERE action = 'approve' GROUP BY task_id")->fetchAll(PDO::FETCH_KEY_PAIR) : [];
+            $viec = $db->query('SELECT * FROM tasks')->fetchAll();
+            $duAn = $db->query('SELECT id, name FROM projects')->fetchAll(PDO::FETCH_KEY_PAIR);
+            $db->commit();
+        } catch (\PDOException $e) {
+            error_log('Thu Ky: khong doc duoc Hop viec, ma ' . $e->getCode());
+            return null;
+        }
+        // Giờ trong Hộp việc có thể mang múi giờ khác, đổi về giờ của trang.
+        $ngay = fn (?string $s): ?string => ($t = strtotime((string) $s)) === false || (string) $s === '' ? null : date('Y-m-d', $t);
+        $kq = ['du_an' => $duAn, 'viec' => [], 'oppm_co_viec' => [], 'dau' => null];
+        foreach ($viec as $t) {
+            $xong = in_array($t['status'], ['xong', 'done'], true);
+            $lucDuyet = $ngay($duyet[$t['id']] ?? null);
+            $han = preg_match('/^\d{4}-\d{2}-\d{2}$/', $t['due']) ? $t['due'] : null;
+            $tao = $ngay($t['created_at'] ?? null);
+            $kq['dau'] = $tao === null ? $kq['dau'] : min($kq['dau'] ?? $tao, $tao);
+            $kq['viec'][$t['id']] = ['title' => $t['title'], 'who' => $t['who'], 'project_id' => $t['project_id'], 'grp' => trim((string) ($t['grp'] ?? '')), 'han' => $han,
+                'xong' => $xong ? $lucDuyet ?? $ngay($t['updated_at'] ?? null) ?? $han : null, 'uoc' => $xong && $lucDuyet === null];
+        }
+        foreach (self::tatCa()['oppm'] ?? [] as $pid => $o) {
+            foreach (is_array($o['rows'] ?? null) ? $o['rows'] : [] as $r) {
+                if (array_filter($r['taskIds'] ?? [], fn ($t): bool => isset($kq['viec'][$t])) !== []) {
+                    $kq['oppm_co_viec']["$pid:{$r['id']}"] = true;
+                }
+            }
+        }
+        return $kq;
+    }
+
     public static function motViec(string $id): ?array
     {
         return self::tatCa()['viec'][$id] ?? null;

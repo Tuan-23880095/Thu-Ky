@@ -158,6 +158,13 @@ final class KhoMuc
         return array_map(self::goi(...), CSDL::tatCa(self::CHON . ' WHERE l.dang <> "ghi_chu" AND m.trang_thai = "xong" AND m.xong_luc >= ? AND m.xong_luc < ? + INTERVAL 1 DAY AND m.xoa_luc IS NULL ORDER BY m.xong_luc, m.id LIMIT 200', [$ngay, $ngay]));
     }
 
+    /** Mọi mục kèm mã nguồn. Với $chiHopViec thì chỉ mục nối với Hộp việc, kể cả mục đã xoá. */
+    public static function deBaoCao(bool $chiHopViec = false): array
+    {
+        return array_map(self::goi(...), CSDL::tatCa(str_replace('SELECT m.*,', 'SELECT m.*, (SELECT MIN(nm.ma) FROM nguon_muc nm WHERE nm.muc_id = m.id) AS nguon_ma,', self::CHON)
+            . ($chiHopViec ? ' WHERE EXISTS (SELECT 1 FROM nguon_muc n WHERE n.muc_id = m.id AND n.nguon IN ("hop_viec", "hop_viec_da"))' : ' WHERE m.xoa_luc IS NULL') . ' ORDER BY m.id'));
+    }
+
     /** Thời hạn còn mở đã trễ hoặc tới trong 14 ngày. */
     public static function hanToi(): array
     {
