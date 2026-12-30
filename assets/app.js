@@ -734,6 +734,19 @@
       return hop;
     };
 
+    const dongTep = (x, ...nut) => h('div', {}, h('div', {}, x.ten), h('div.mo', {}, [vn(x.ngay), x.loai, x.nguoi, x.tieu_de].filter(Boolean).join(' · ')), h('div.mo', {}, x.noi || (x.trang_thai === 'loi' ? 'Chưa tải được về máy nhà' : 'Đang chờ máy nhà tải')), nut);
+    let tatCaTep = false;
+    const veTep = () => {
+      const chua = d.tep.filter((x) => !x.tieu_chi_id && !x.bo);
+      if (!d.tep.length) return null;
+      const chinh = chua.filter((x) => x.loai || x.goi_y); const ds = tatCaTep ? chua : chinh;
+      return h('section', {}, h('h2', {}, `Tệp thư trường có thể làm minh chứng (${chinh.length})`),
+        h('p.mo', {}, 'Thư mời, quyết định, biên bản và giấy tờ tương tự trong kỳ. Đây chỉ là gợi ý theo tên tệp, bạn chọn tiêu chí thì tệp mới vào hồ sơ.'),
+        h('ul.ds-viec', {}, ds.slice(0, 100).map((x) => h('li', {}, dongTep(x, h('div.hang', {}, x.goi_y && h('button.chu', { type: 'button', onclick: () => xep([x.khoa], x.goi_y) }, 'Nhận: ' + tenTc(d.tieu_chi.find((t) => t.id === x.goi_y))),
+          chonTc({ ariaLabel: 'Xếp ' + x.ten, onchange: (e) => e.target.value && xep([x.khoa], e.target.value === 'bo' ? 'bo' : +e.target.value) })))))),
+        chua.length > chinh.length && h('button', { type: 'button', onclick: () => { tatCaTep = !tatCaTep; ve(); } }, tatCaTep ? 'Chỉ hiện giấy tờ' : `Hiện cả ${chua.length - chinh.length} tệp khác`));
+    };
+
     const veTieuChi = (t) => {
       if (t.muc_lon) return h('h2.nhom', {}, tenTc(t), t.muc_diem && h('span.mo', {}, ' ' + t.muc_diem));
       const viec = d.viec.filter((v) => v.tieu_chi_id === t.id);
@@ -742,18 +755,23 @@
         du_lieu: h('input', { value: n.du_lieu ?? t.du_lieu, maxLength: 200, placeholder: 'Số giờ, số buổi, tỷ lệ… theo số liệu chính thức' }),
         noi_dung: h('textarea', { value: n.noi_dung ?? t.noi_dung, rows: 5, maxLength: 8000 }),
         tu_khoa: h('input', { value: n.tu_khoa ?? t.tu_khoa, maxLength: 1000, placeholder: 'coi thi, gác thi' }) };
-      const nho = () => nhap.set(t.id, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.value])));
-      Object.values(o).forEach((x) => x.addEventListener('input', nho));
+      const theoLich = h('input', { type: 'checkbox', checked: n.theo_lich ?? t.theo_lich });
+      const tep = d.tep.filter((x) => x.tieu_chi_id === t.id);
+      const nho = () => nhap.set(t.id, { ...Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.value])), theo_lich: theoLich.checked });
+      Object.values(o).forEach((x) => x.addEventListener('input', nho)); theoLich.addEventListener('change', nho);
       const el = h('details.tieu-chi', { open: mo.has(t.id), ontoggle: () => { if (el.open) mo.add(t.id); else mo.delete(t.id); } },
-        h('summary', {}, h('span', {}, t.ma && h('b', {}, t.ma + ' '), t.ten), h('span.mo', {}, [t.muc_diem, viec.length ? viec.length + ' việc' : '', t.noi_dung ? 'đã soạn' : 'trống', nhap.has(t.id) ? 'chưa lưu' : ''].filter(Boolean).join(' · '))),
+        h('summary', {}, h('span', {}, t.ma && h('b', {}, t.ma + ' '), t.ten), h('span.mo', {}, [t.muc_diem, viec.length ? viec.length + (t.theo_lich ? ' buổi, việc' : ' việc') : '', tep.length ? tep.length + ' minh chứng' : '', t.noi_dung ? 'đã soạn' : 'trống', nhap.has(t.id) ? 'chưa lưu' : ''].filter(Boolean).join(' · '))),
         t.huong_dan && h('p.mo.huong-dan', {}, t.huong_dan),
-        viec.length > 0 && h('ul.ds-viec', {}, viec.map((v) => h('li', {}, dongViec(v, h('button.chu', { type: 'button', onclick: () => xep([v.khoa], '') }, 'Bỏ ra'))))),
+        viec.length > 0 && h('ul.ds-viec', {}, viec.map((v) => h('li', {}, dongViec(v, v.tu_lich && h('div.mo', {}, 'Tự vào theo lịch'), h('button.chu', { type: 'button', onclick: () => xep([v.khoa], v.tu_lich ? 'bo' : '') }, 'Bỏ ra'))))),
+        tep.length > 0 && h('div', {}, h('b', {}, 'Minh chứng'), h('ul.ds-viec', {}, tep.map((x) => h('li', {}, dongTep(x, h('button.chu', { type: 'button', onclick: () => xep([x.khoa], '') }, 'Bỏ ra')))))),
         h('label.o', {}, 'Dữ liệu', o.du_lieu), h('label.o', {}, 'Diễn giải, minh chứng', o.noi_dung), h('label.o', {}, 'Từ khoá để gợi ý việc, cách nhau bằng dấu phẩy', o.tu_khoa),
+        h('label.tich', {}, theoLich, 'Đếm thẳng theo lịch: buổi khớp từ khoá tự vào, xoá trên lịch thì tự ra'),
+        /\{số\}/.test(t.noi_dung + t.du_lieu) ? h('p.mo', {}, `{số} hiện là ${t.so_viec}, được thay khi tải Excel.`) : theoLich.checked && h('p.mo', {}, 'Viết {số} vào chỗ cần số buổi, tệp Excel sẽ tự thay bằng số đang đếm.'),
         h('div.hang', {}, h('button.chinh', { type: 'button', onclick: async () => {
           try {
-            const moi = await goi('PATCH', 'danh-gia/tieu-chi/' + t.id, { ...Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.value])), phien_ban: t.phien_ban });
+            const moi = await goi('PATCH', 'danh-gia/tieu-chi/' + t.id, { ...Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x.value])), theo_lich: theoLich.checked, phien_ban: t.phien_ban });
             nhap.delete(t.id);
-            if (moi.tu_khoa !== t.tu_khoa) d = await goi('GET', 'danh-gia/' + id); else Object.assign(t, moi);
+            if (moi.tu_khoa !== t.tu_khoa || moi.theo_lich !== t.theo_lich) d = await goi('GET', 'danh-gia/' + id); else Object.assign(t, moi);
             if (luot === doiManHinh) ve();
             thongBao('Đã lưu.');
           } catch (e) { baoLoi(e); }
@@ -780,14 +798,14 @@
 
     const ve = () => {
       const k = d.ky; const l = d.luu_y; const o = oKy(k);
-      const bo = d.viec.filter((v) => v.bo);
+      const bo = [...d.viec, ...d.tep.map((x) => ({ ...x, tieu_de: x.ten, nguon: 'thu' }))].filter((v) => v.bo);
       const luuY = [l.dau_ghi && `Thu Ký có ghi chép từ ${vn(l.dau_ghi)}${l.dau_hop_viec ? `, Hộp việc từ ${vn(l.dau_hop_viec)}` : ''}. Việc trước đó phải tự kê.`, l.chua_het_ky && 'Kỳ này chưa kết thúc.', !l.doc_hop_viec && 'Chưa đọc được Hộp việc.',
         l.rieng_tu > 0 && `${l.rieng_tu} mục riêng tư không hiện ở đây.`].filter(Boolean);
       cho.replaceChildren(...[
         h('p', {}, h('a', { href: '#/danh-gia' }, '‹ Mọi kỳ')), h('h1', {}, k.ten), h('p.mo', {}, `${vn(k.tu)} đến ${vn(k.den)}`),
         luuY.length > 0 && h('ul.luu-y', {}, luuY.map((c) => h('li', {}, c))),
         h('div.hang', {}, h('a.nut', { href: GOC + `api/danh-gia/${id}/xlsx`, download: '' }, 'Tải Excel')),
-        veSuaBo(), d.tieu_chi.length > 0 && veChuaXep(),
+        veSuaBo(), d.tieu_chi.length > 0 && veChuaXep(), d.tieu_chi.length > 0 && veTep(),
         d.tieu_chi.length > 0 && h('section', {}, h('h2', {}, 'Nội dung theo tiêu chí'), d.tieu_chi.map(veTieuChi)),
         bo.length > 0 && h('details', {}, h('summary', {}, `Không đưa vào hồ sơ (${bo.length})`), h('ul.ds-viec', {}, bo.map((v) => h('li', {}, dongViec(v, h('button.chu', { type: 'button', onclick: () => xep([v.khoa], '') }, 'Trả lại')))))),
         h('details', {}, h('summary', {}, 'Sửa tên, ngày hoặc xoá kỳ'), ...o.el, h('div.hang', {}, h('button.chinh', { type: 'button', onclick: async () => { try { d = await goi('PUT', 'danh-gia/' + id, o.doc()); ve(); thongBao('Đã lưu.'); } catch (e) { baoLoi(e); } } }, 'Lưu'),
@@ -1386,6 +1404,8 @@
     const oGio = h('input', { type: 'time', value: d.gio, required: true });
     const nam = d.nam;
     const dangLay = nam && !nam.xong;
+    const khungTep = h('div.dinh-kem');
+    if (d.da_tao) goi('GET', 'thu/dinh-kem').then((x) => veDinhKem(khungTep, x), baoLoi);
     khung.append(...[
       h('p', {}, !d.da_tao ? 'Chưa nối. Mỗi ngày một lần, thư nhận và gửi trong ngày được chép vào nhật ký. Thư có hẹn hoặc thời hạn thì thành mục trên lịch.'
         : !d.lan_cuoi ? 'Đã tạo tập lệnh nhưng hộp thư chưa nối lần nào.'
@@ -1398,11 +1418,32 @@
       d.da_tao && h('div.hang', {}, dangLay ? h('button', { onclick: lam('thu/nam', { lay: false }, 'Đã dừng. Thư đã lấy vẫn còn.') }, 'Dừng')
         : h('button', { className: nam ? '' : 'chinh', onclick: lam('thu/nam', { lay: true }, 'Đã nhận. Đợt đầu bắt đầu trong khoảng 10 phút.') }, nam ? 'Lấy lại thư 1 năm' : 'Lấy thư 1 năm qua'),
       d.so_thu > 0 && h('a', { href: GOC + 'api/thu/md', download: '' }, 'Tải tất cả thành tệp .md')),
+      d.da_tao && khungTep,
       h('p.mo', {}, 'Phân loại bằng luật viết sẵn trên máy chủ này. Thư chỉ gửi sang Gemini khi bật ở phần bên dưới. Mục đọc từ thư nằm trong khay Cần xem lại.'),
       h('div.hang', {}, h('button', { className: d.da_tao ? '' : 'chinh', onclick: lam('thu/tao') }, d.da_tao ? 'Tạo lại tập lệnh' : 'Tạo tập lệnh nối'),
         d.da_tao && h('button.nguy', { onclick: lam('thu/ngat', {}, 'Đã ngắt. Thư đã lấy vẫn còn.') }, 'Ngắt'),
         d.so_thu > 0 && h('button.nguy', { onclick: () => { if (window.confirm('Xoá mọi thư đã lấy khỏi Thu Ký? Thư trong Gmail không đổi. Mục đã sửa trên lịch được giữ.')) lam('thu/xoa', {}, 'Đã xoá thư khỏi Thu Ký')(); } }, 'Xoá thư đã lấy'))].filter(Boolean));
     if (dangLay) henThu = setTimeout(() => { if (conMo()) goi('GET', 'thu').then((x) => conMo() && veThu(khung, x, conMo), baoLoi); }, 30000);
+  }
+
+  function veDinhKem(khung, d) {
+    const lam = (duong, than, chu) => async () => { try { veDinhKem(khung, await goi('POST', duong, than())); thongBao(chu); } catch (e) { baoLoi(e); } };
+    const bat = h('input', { type: 'checkbox', checked: d.bat });
+    const tm = h('input', { type: 'text', value: d.thu_muc, required: true, maxLength: 200 });
+    const tu = h('input', { type: 'date', value: d.tu, required: true });
+    const canLam = d.bat && [
+      !d.tap_lenh && 'Bấm Tạo lại tập lệnh ở dưới rồi dán lại vào tài khoản trường. Tập lệnh cũ chưa biết lấy tệp.',
+      !d.tram && ['Tải lại tệp trạm ở mục ', h('a', { href: '#tram', onclick: (e) => { e.preventDefault(); document.getElementById('tram').scrollIntoView(); } }, 'Trạm cố vấn'), ' rồi cài trên máy nhà.'],
+      d.tram && !d.tram_dang_noi && 'Trạm trên máy nhà đang tắt. Tệp chờ ở hộp thư, trạm chạy lại thì tải tiếp.',
+      d.loi_tram].filter(Boolean);
+    khung.replaceChildren(...[h('h3', {}, 'Tệp đính kèm'),
+      h('p', { role: 'status' }, !d.bat ? 'Đang tắt.' : `Đã lưu ${d.xong} tệp về máy nhà` + (d.cho ? `, còn ${d.cho} tệp chờ` : '') + (d.loi ? `, ${d.loi} tệp lỗi` : '') + '.'),
+      canLam && canLam.length > 0 && h('ul.luu-y', {}, canLam.map((c) => h('li', {}, c))),
+      h('form', { onsubmit: (e) => { e.preventDefault(); lam('thu/dinh-kem', () => ({ bat: bat.checked, thu_muc: tm.value, tu: tu.value }), tm.value.trim() === d.thu_muc ? 'Đã lưu.' : 'Đã lưu. Tải lại tệp trạm để dùng thư mục mới.')(); } },
+        h('label.tich', {}, bat, 'Tải tệp đính kèm thư nhận về máy nhà'), h('label.o', {}, 'Thư mục trên máy nhà', tm), h('label.o', {}, 'Lấy thư từ ngày', tu), h('div', {}, h('button', { type: 'submit' }, 'Lưu'))),
+      h('p.mo', {}, 'Tệp vào thư mục con Thu truong, chia theo ngày thư. Không ghi đè tệp có sẵn, không tự mở tệp nào. Máy chủ chỉ giữ tạm tới khi máy nhà lấy xong, nhiều nhất hai ngày.'),
+      d.ds.length > 0 && h('details', {}, h('summary', {}, 'Tệp gần đây'), h('ul.ds-viec', {}, d.ds.map((t) => h('li', {}, h('div', {}, h('div', {}, t.ten), h('div.mo', {}, t.trang_thai === 'xong' ? t.noi : t.loi)))))),
+      d.loi > 0 && h('div', {}, h('button', { type: 'button', onclick: lam('thu/dinh-kem-lai', () => ({}), 'Sẽ thử lại các tệp lỗi') }, 'Thử lại tệp lỗi'))].filter(Boolean));
   }
 
   // ---- Phân tích thư bằng Gemini ----

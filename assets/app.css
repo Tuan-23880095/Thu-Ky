@@ -259,3 +259,6 @@ a.nut{display:inline-flex;align-items:center;min-height:2.75rem;padding:.5rem .9
 .phu .truong{border:1px solid currentColor;border-radius:.4rem;padding:0 .4rem;color:var(--lien-ket)}
 .the-thuoc{margin:.6rem 0}
 .the-thuoc button[aria-pressed=true]{border-color:var(--lien-ket);color:var(--lien-ket);font-weight:600}
+.ds-viec li>div{flex:1 1 auto}
+.ds-viec select{max-width:22rem;min-width:0}
+.dinh-kem,.dinh-kem form{display:grid;gap:.8rem}

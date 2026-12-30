@@ -33,7 +33,7 @@ function dongBo() {
     var kho = PropertiesService.getScriptProperties();
     guiThuNhac(kho, d.thu_nhac || []);
     var lich = layLich(kho);
-    chepVao(kho, lich, d.lich_chep || []);
+    chepVao(kho, lich, d.lich_chep || [], d.chep_tu);
     // Không có gì đổi thì thôi; mỗi 6 giờ vẫn đối chiếu lại một lần.
     if (kho.getProperty('bam') === d.bam && Date.now() - Number(kho.getProperty('luc') || 0) < 6 * 3600 * 1000) return;
 
@@ -80,8 +80,8 @@ function guiThuNhac(kho, ds) {
   });
 }
 
-/** Gửi tên các lịch, và sự kiện từ 30 ngày trước tới 180 ngày sau của những lịch đã chọn, sang Thu Ký. */
-function chepVao(kho, lichThuKy, chon) {
+/** Gửi tên các lịch, và sự kiện từ 30 ngày trước (hoặc từ đầu kỳ đánh giá đang mở) tới 180 ngày sau của những lịch đã chọn, sang Thu Ký. */
+function chepVao(kho, lichThuKy, chon, chepTu) {
   var muiGio = Session.getScriptTimeZone();
   var chuoi = function (d, dang) { return Utilities.formatDate(d, muiGio, dang); };
   var tatCa = CalendarApp.getAllCalendars().filter(function (l) { return l.getId() !== lichThuKy.getId(); });
@@ -89,7 +89,9 @@ function chepVao(kho, lichThuKy, chon) {
   // Bỏ chọn hết thì vẫn gửi một danh sách rỗng, để Thu Ký gỡ phần đã chép.
   if (chon.length || kho.getProperty('da_chep')) {
     var dau = new Date(Date.now() - 30 * 864e5); var cuoi = new Date(Date.now() + 180 * 864e5);
-    goi.tu = chuoi(dau, 'yyyy-MM-dd'); goi.den = chuoi(cuoi, 'yyyy-MM-dd');
+    goi.tu = chuoi(dau, 'yyyy-MM-dd');
+    if (chepTu && chepTu < goi.tu) goi.tu = chepTu;
+    goi.den = chuoi(cuoi, 'yyyy-MM-dd');
     var ngay = function (s) { return Utilities.parseDate(s, muiGio, 'yyyy-MM-dd'); };
     goi.su_kien = [];
     tatCa.forEach(function (l) {

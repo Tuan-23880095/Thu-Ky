@@ -55,8 +55,8 @@ final class BaoCao
             if (!in_array($x['nguon'], $chon, true)) {
                 continue;
             }
-            // Cùng một việc vừa tích xong vừa tự ghi, hoặc cùng một cuộc họp đến từ hai lịch.
-            $khoa = ($x['kieu'] === 'gap' ? 'gap' : 'viec') . '|' . ($x['xong'] ?? $x['ngay'] ?? $x['han']) . '|' . preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($x['tieu_de']));
+            // Cùng một việc vừa tích xong vừa tự ghi, hoặc cùng một cuộc họp đến từ hai lịch. Cùng tên nhưng khác giờ (hai ca coi thi) là hai việc.
+            $khoa = ($x['kieu'] === 'gap' ? 'gap' : 'viec') . '|' . ($x['xong'] ?? $x['ngay'] ?? $x['han']) . '|' . $x['gio'] . '|' . preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($x['tieu_de']));
             if (isset($daCo[$khoa])) {
                 $trung++;
                 continue;
@@ -146,7 +146,7 @@ final class BaoCao
         }
         foreach ($ds as $x) {
             if ($x['hoan_thanh']) {
-                $kq[$dau($x['xong'] ?? $x['ngay'])]['hoan_thanh']++;
+                $kq[$dau(min($x['xong'] ?? $x['ngay'], $den))]['hoan_thanh']++; // Việc xong trước hạn mà không rõ ngày xong thì mang ngày hạn, có thể sau hôm nay.
             } elseif ($x['kieu'] === 'gap') {
                 $kq[$dau(max($x['ngay'], $tu))]['gap']++;
             }
@@ -179,7 +179,7 @@ final class BaoCao
                 default => 'da_lam',
             };
             $ds[] = [
-                'kieu' => $kieu, 'id' => $m['id'], 'khoa' => 'muc:' . $m['id'], 'tieu_de' => $m['tieu_de'], 'loai' => $m['loai'], 'loai_ten' => $m['loai_ten'], 'nguon' => $nguon, 'nguoi' => '',
+                'kieu' => $kieu, 'gio' => $kieu === 'gap' && !$m['ca_ngay'] ? substr((string) $m['bat_dau'], 11, 5) : '', 'id' => $m['id'], 'khoa' => 'muc:' . $m['id'], 'tieu_de' => $m['tieu_de'], 'loai' => $m['loai'], 'loai_ten' => $m['loai_ten'], 'nguon' => $nguon, 'nguoi' => '',
                 'ngay' => $kieu === 'viec' ? null : ($kieu === 'gap' ? $ngay($m['bat_dau']) : $m['ngay']), 'den_ngay' => $kieu === 'gap' ? $ngay($m['ket_thuc'] ?? $m['bat_dau']) : null,
                 'han' => $kieu === 'viec' ? $ngay($m['han']) : null, 'xong' => $kieu === 'viec' && $m['trang_thai'] === 'xong' ? $ngay($m['xong_luc'] ?? $m['han']) : null,
                 'trang_thai' => $m['trang_thai'], 'du_an' => $m['du_an_ten'], 'nhan' => array_map(fn (string $n): string => '#' . $n, $m['nhan']),
@@ -215,7 +215,7 @@ final class BaoCao
             $xong = $t['xong'] ?? ($m !== null && $m['trang_thai'] === 'xong' ? substr((string) ($m['xong_luc'] ?? $m['han']), 0, 10) : null);
             $tenDa = $m['du_an_ten'] ?? $da['tieu_de'] ?? $hv['du_an'][$t['project_id']] ?? null;
             $ds[] = [
-                'kieu' => 'viec', 'id' => $m['id'] ?? null, 'khoa' => 'viec:' . $id, 'tieu_de' => $m['tieu_de'] ?? $t['title'], 'loai' => 'viec', 'loai_ten' => 'Việc trong Hộp việc',
+                'kieu' => 'viec', 'gio' => '', 'id' => $m['id'] ?? null, 'khoa' => 'viec:' . $id, 'tieu_de' => $m['tieu_de'] ?? $t['title'], 'loai' => 'viec', 'loai_ten' => 'Việc trong Hộp việc',
                 'nguon' => $t['who'] === self::TOI ? 'hv_toi' : 'hv_khac', 'nguoi' => $t['who'], 'ngay' => null, 'den_ngay' => null, 'han' => $t['han'], 'xong' => $xong,
                 'trang_thai' => $xong === null ? 'mo' : 'xong', 'du_an' => $tenDa, 'thuoc' => Truong::xet('viec:' . $id, $m['tieu_de'] ?? $t['title'], $tenDa, $m['nhan'] ?? [])['thuoc'],
                 'nhan' => array_merge($t['grp'] === '' ? [] : [$t['grp']], array_map(fn (string $n): string => '#' . $n, $m['nhan'] ?? [])),

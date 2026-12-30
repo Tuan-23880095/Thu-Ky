@@ -96,7 +96,7 @@ final class NhacGoogle
                 $ds[] = self::suKien($m, $nhac, $trang);
             }
         }
-        return ['kieu' => 'thu-ky-lich', 'tu' => $tu, 'den' => $den, 'bam' => md5(json_encode($ds, JSON_THROW_ON_ERROR)), 'su_kien' => $ds, 'lich_chep' => DienSan::lichGoogle()['chon'], 'thu_nhac' => ThuNhac::denGio($trang)];
+        return ['kieu' => 'thu-ky-lich', 'tu' => $tu, 'den' => $den, 'bam' => md5(json_encode($ds, JSON_THROW_ON_ERROR)), 'su_kien' => $ds, 'lich_chep' => DienSan::lichGoogle()['chon'], 'chep_tu' => DanhGia::kyDangMo(), 'thu_nhac' => ThuNhac::denGio($trang)];
     }
 
     private static function suKien(array $m, array $nhac, string $trang): array

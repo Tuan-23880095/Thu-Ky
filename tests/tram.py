@@ -88,6 +88,35 @@ tram.lam(d['viec'], ngung, kq)
 la('nộp được', {'nhan': True}, tram.gui('tra', kq[0]))
 la('nộp lần hai bị bỏ qua', {'nhan': False}, tram.gui('tra', kq[0]))
 la('hết việc', None, tram.gui('lay', {'co_san': tram.co_san()})['viec'])
+# Tệp đính kèm: tên do người ngoài đặt
+la('tên tệp', ['_.._a_b.pdf', '_CON.txt', 'xgpj.exe', 'tep', 'a_ b.pdf', '_nul'], [tram.ten_sach(x) for x in ('/../a\\b.pdf', 'CON.txt', 'x\u202egpj.exe', ' .. ', 'a: b.pdf. ', 'nul')])
+la('tên dài giữ đuôi', (125, '.docx'), (lambda t: (len(t), t[-5:]))(tram.ten_sach('ấ' * 300 + '.docx')))
+goc = os.path.join(tam, 'lich')
+tram.THU_MUC_TEP = goc
+la('thiếu thư mục thì báo, không tự tạo', (True, False), (goc in tram.loi_thu_muc(), os.path.exists(goc)))
+d = tram.gui('lay', {'tep': {'loi': tram.loi_thu_muc()}})
+la('thiếu thư mục thì trang không đưa tệp', [], d['tep'])
+os.mkdir(goc)
+d = tram.gui('lay', {'tep': {'loi': tram.loi_thu_muc()}})
+la('nhận danh sách tệp', ['../Thư mời.pdf', 'a.docx'], [t['ten'] for t in d['tep']])
+cho = os.path.join(goc, 'Thu truong', d['tep'][1]['ngay'])
+os.makedirs(cho)
+with open(os.path.join(cho, 'a.docx'), 'w') as t:
+    t.write('của người dùng')
+tram.lay_tep(d['tep'])
+la('lưu đúng chỗ, không ghi đè', ['.._Thư mời.pdf'.lstrip('.'), 'a (2).docx', 'a.docx'], sorted(os.listdir(cho)))
+la('tệp có sẵn còn nguyên', 'của người dùng', open(os.path.join(cho, 'a.docx')).read())
+la('nội dung đúng', b'PDF\x00\xff', open(os.path.join(cho, sorted(os.listdir(cho))[0]), 'rb').read())
+t = d['tep'][1]
+nd = open(os.path.join(cho, 'a (2).docx'), 'rb').read()
+la('lưu lại lần nữa không sinh bản mới', os.path.join(cho, 'a (2).docx'), tram.luu_tep(t, nd))
+for sai in ({**t, 'bam': '0' * 64}, {**t, 'ngay': '../../x'}):
+    try:
+        tram.luu_tep(sai, nd)
+        la('từ chối', 'lỗi', 'không lỗi')
+    except ValueError:
+        so += 1
+la('hết tệp', [], tram.gui('lay', {'tep': {'loi': ''}})['tep'])
 tram.KHOA = 'sai'
 try:
     tram.gui('lay', {})

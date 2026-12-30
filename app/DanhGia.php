@@ -26,8 +26,8 @@ final class DanhGia
             $id = (int) CSDL::ketNoi()->lastInsertId();
             if ($goc !== null) {
                 // Chép tiêu chí và từ khoá; nội dung, số liệu của năm cũ không theo sang.
-                CSDL::chay('INSERT INTO danh_gia_tieu_chi (danh_gia_id, thu_tu, ma, ten, huong_dan, muc_diem, tu_khoa, noi_dung)
-                    SELECT ?, thu_tu, ma, ten, huong_dan, muc_diem, tu_khoa, "" FROM danh_gia_tieu_chi WHERE danh_gia_id = ? ORDER BY thu_tu, id', [$id, $goc['id']]);
+                CSDL::chay('INSERT INTO danh_gia_tieu_chi (danh_gia_id, thu_tu, ma, ten, huong_dan, muc_diem, tu_khoa, theo_lich, noi_dung)
+                    SELECT ?, thu_tu, ma, ten, huong_dan, muc_diem, tu_khoa, theo_lich, "" FROM danh_gia_tieu_chi WHERE danh_gia_id = ? ORDER BY thu_tu, id', [$id, $goc['id']]);
             }
             return $id;
         }));
@@ -47,6 +47,12 @@ final class DanhGia
         return self::danhSach();
     }
 
+    /** Ngày đầu của kỳ sớm nhất chưa kết thúc, để lịch Google được chép đủ từ đó. */
+    public static function kyDangMo(): ?string
+    {
+        return CSDL::mot('SELECT MIN(tu_ngay) AS tu FROM danh_gia WHERE den_ngay >= CURDATE() AND tu_ngay >= CURDATE() - INTERVAL 800 DAY')['tu'];
+    }
+
     public static function lay(int $id): array
     {
         $ky = self::ky($id);
@@ -60,6 +66,16 @@ final class DanhGia
             }
         }
         usort($tuKhoa, fn (array $a, array $b): int => mb_strlen($b[0]) <=> mb_strlen($a[0])); // Từ khoá dài, cụ thể hơn được xét trước.
+        $theoLich = array_column(array_filter($tieuChi, fn (array $t): bool => $t['theo_lich']), 'id', 'id');
+        $goiY = function (string ...$chu) use ($tuKhoa): ?int {
+            $chu = ' ' . self::chuan(implode(' ', $chu)) . ' ';
+            foreach ($tuKhoa as [$k, $tc]) {
+                if (str_contains($chu, " $k ")) {
+                    return $tc;
+                }
+            }
+            return null;
+        };
         $xep = array_column(CSDL::tatCa('SELECT khoa, tieu_chi_id FROM danh_gia_viec WHERE danh_gia_id = ?', [$id]), 'tieu_chi_id', 'khoa');
 
         $bc = BaoCao::lap(['tu' => $ky['tu'], 'den' => $ky['den'], 'nguon' => implode(',', array_keys(BaoCao::NGUON))]);
@@ -70,22 +86,27 @@ final class DanhGia
                 continue;
             }
             $v = ['khoa' => $x['khoa'], 'tieu_de' => $x['tieu_de'], 'ngay' => $x['xong'] ?? $x['ngay'], 'nguon' => $x['nguon'], 'du_an' => $x['du_an'], 'thuoc' => $x['thuoc'],
-                'chua_chac' => $x['uoc'] || $x['can_xem_lai'] || ($x['kieu'] === 'gap' && $x['trang_thai'] !== 'xong'), 'tieu_chi_id' => null, 'bo' => false, 'goi_y' => null];
+                'chua_chac' => $x['uoc'] || $x['can_xem_lai'] || ($x['kieu'] === 'gap' && $x['trang_thai'] !== 'xong'), 'tieu_chi_id' => null, 'bo' => false, 'goi_y' => null, 'tu_lich' => false];
             if (array_key_exists($x['khoa'], $xep)) {
                 $v['tieu_chi_id'] = $xep[$x['khoa']] === null ? null : (int) $xep[$x['khoa']];
                 $v['bo'] = $v['tieu_chi_id'] === null;
             } elseif ($x['thuoc'] !== 'ca_nhan') {
-                $chu = ' ' . self::chuan(implode(' ', [$x['tieu_de'], $x['du_an'] ?? '', ...$x['nhan']])) . ' ';
-                foreach ($tuKhoa as [$k, $tc]) {
-                    if (str_contains($chu, " $k ")) {
-                        $v['goi_y'] = $tc;
-                        break;
-                    }
+                $v['goi_y'] = $goiY($x['tieu_de'], $x['du_an'] ?? '', ...$x['nhan']);
+                // Tiêu chí đếm theo lịch: buổi có trên lịch thì tự vào, xoá trên lịch thì tự ra.
+                if ($x['kieu'] === 'gap' && isset($theoLich[$v['goi_y']])) {
+                    [$v['tieu_chi_id'], $v['goi_y'], $v['tu_lich']] = [$v['goi_y'], null, true];
                 }
             }
             $viec[] = $v;
         }
-        return ['ky' => $ky, 'tieu_chi' => $tieuChi, 'viec' => $viec, 'luu_y' => array_intersect_key($bc['luu_y'], array_flip(['dau_ghi', 'dau_hop_viec', 'doc_hop_viec', 'chua_het_ky', 'rieng_tu']))];
+        $dem = array_count_values(array_filter(array_column($viec, 'tieu_chi_id')));
+        $tieuChi = array_map(fn (array $t): array => $t + ['so_viec' => $dem[$t['id']] ?? 0], $tieuChi);
+        $tep = array_map(function (array $t) use ($xep, $goiY): array {
+            $co = array_key_exists($t['khoa'], $xep);
+            $tc = $co && $xep[$t['khoa']] !== null ? (int) $xep[$t['khoa']] : null;
+            return $t + ['tieu_chi_id' => $tc, 'bo' => $co && $tc === null, 'goi_y' => $co ? null : $goiY($t['ten'], $t['tieu_de'])];
+        }, TepThu::trongKy($ky['tu'], $ky['den']));
+        return ['ky' => $ky, 'tieu_chi' => $tieuChi, 'viec' => $viec, 'tep' => $tep, 'luu_y' => array_intersect_key($bc['luu_y'], array_flip(['dau_ghi', 'dau_hop_viec', 'doc_hop_viec', 'chua_het_ky', 'rieng_tu']))];
     }
 
     /** Thay cả bộ tiêu chí bằng bảng dán từ Excel (cột: STT, nội dung, mức điểm, từ khoá). Tiêu chí trùng tên giữ nguyên nội dung và việc đã xếp. */
@@ -143,6 +164,9 @@ final class DanhGia
                 }
             }
         }
+        if (is_bool($d['theo_lich'] ?? null)) {
+            $dat['theo_lich'] = (int) $d['theo_lich'];
+        }
         if ($dat === []) {
             throw new LoiYeuCau('Không có gì để lưu.', 422);
         }
@@ -158,7 +182,7 @@ final class DanhGia
     public static function xep(int $id, array $d): array
     {
         self::ky($id);
-        $khoa = array_values(array_filter(is_array($d['khoa'] ?? null) ? $d['khoa'] : [], fn (mixed $k): bool => is_string($k) && preg_match('/^(muc|viec):[\w-]{1,70}$/D', $k) === 1));
+        $khoa = array_values(array_filter(is_array($d['khoa'] ?? null) ? $d['khoa'] : [], fn (mixed $k): bool => is_string($k) && preg_match('/^(muc|viec|tep):[\w-]{1,70}$/D', $k) === 1));
         if ($khoa === [] || count($khoa) > 1000) {
             throw new LoiYeuCau('Chưa chọn việc nào.', 422);
         }
@@ -195,12 +219,20 @@ final class DanhGia
         $chi = [$dam(['STT', 'Tiêu chí', 'Ngày', 'Việc', 'Nguồn', 'Cần kiểm lại'])];
         foreach ($d['tieu_chi'] as $t) {
             $viec = $theo[$t['id']] ?? [];
-            $dong[] = [$t['ma'], $t['muc_lon'] ? ['dam' => $t['ten']] : ['xuong' => $t['ten']], ['xuong' => $t['muc_diem']], ['xuong' => $t['du_lieu']], ['xuong' => $t['noi_dung']], $viec === [] ? null : count($viec)];
+            $so = fn (string $s): string => str_replace('{số}', (string) count($viec), $s);
+            $dong[] = [$t['ma'], $t['muc_lon'] ? ['dam' => $t['ten']] : ['xuong' => $t['ten']], ['xuong' => $t['muc_diem']], ['xuong' => $so($t['du_lieu'])], ['xuong' => $so($t['noi_dung'])], $viec === [] ? null : count($viec)];
             foreach ($viec as $v) {
                 $chi[] = [$t['ma'], ['xuong' => $t['ten']], ['ngay' => $v['ngay']], ['xuong' => $v['tieu_de']], BaoCao::NGUON[$v['nguon']], $v['chua_chac'] ? 'Có' : ''];
             }
         }
-        return Xlsx::tao(['Theo tiêu chí' => [[7, 55, 18, 18, 80, 12], $dong], 'Việc đã xếp' => [[7, 45, 12, 70, 26, 14], $chi]]);
+        $ma = array_column($d['tieu_chi'], null, 'id');
+        $minh = [$dam(['STT', 'Tiêu chí', 'Ngày thư', 'Tên tệp', 'Loại', 'Thư', 'Người gửi', 'Nơi lưu trên máy'])];
+        foreach ($d['tep'] as $t) {
+            if ($t['tieu_chi_id'] !== null) {
+                $minh[] = [$ma[$t['tieu_chi_id']]['ma'], ['xuong' => $ma[$t['tieu_chi_id']]['ten']], ['ngay' => $t['ngay']], ['xuong' => $t['ten']], $t['loai'], ['xuong' => $t['tieu_de']], $t['nguoi'], ['xuong' => $t['noi']]];
+            }
+        }
+        return Xlsx::tao(['Theo tiêu chí' => [[7, 55, 18, 18, 80, 12], $dong], 'Việc đã xếp' => [[7, 45, 12, 70, 26, 14], $chi], 'Minh chứng' => [[7, 45, 12, 50, 20, 50, 26, 60], $minh]]);
     }
 
     // ---- Bên trong ----
@@ -234,7 +266,7 @@ final class DanhGia
     private static function goi(array $t): array
     {
         return ['id' => (int) $t['id'], 'ma' => $t['ma'], 'ten' => $t['ten'], 'huong_dan' => $t['huong_dan'], 'muc_diem' => $t['muc_diem'], 'tu_khoa' => $t['tu_khoa'],
-            'du_lieu' => $t['du_lieu'], 'noi_dung' => $t['noi_dung'], 'phien_ban' => (int) $t['phien_ban'],
+            'du_lieu' => $t['du_lieu'], 'noi_dung' => $t['noi_dung'], 'phien_ban' => (int) $t['phien_ban'], 'theo_lich' => (bool) ($t['theo_lich'] ?? false),
             'muc_lon' => preg_match('/^(?:[IVX]+|[A-Z])\.?$/D', $t['ma']) === 1]; // I, II, A, B: tên nhóm, không xếp việc vào
     }
 
