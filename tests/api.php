@@ -261,7 +261,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [16, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [17, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -475,11 +475,48 @@ CSDL::chay('DELETE FROM nhat_ky');
 SaoLuu::khoiPhuc($tepSo);
 la('sổ nằm trong bản sao lưu và bản xuất', ['Tôi đã sửa.', true], [$xemSo()['noi_dung'], str_contains(SaoLuu::html(), 'Tôi đã sửa.')]);
 
+// Tệp đính kèm thư trường: tập lệnh thư gửi lên, trạm lấy về
+preg_match("/KHOA = '([0-9a-f]{64})'/", goi('POST', 'api/thu/tao')['d']['tap_lenh'], $m);
+$khoaDk = $m[1];
+$napDk = fn (array $d): array => goi('POST', 'api/thu/nap', $d, ['X-Thu-Ky-Khoa' => $khoaDk, 'Origin' => null]);
+$guiTep = function (int $id, string $than, string $k) use ($nguon): int {
+    $c = stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/octet-stream\r\nX-Thu-Ky-Khoa: $k", 'content' => $than, 'ignore_errors' => true]]);
+    $r = file_get_contents("$nguon/thu-ky/api/thu/tep?id=$id", false, $c);
+    return preg_match('~ 200 ~', $http_response_header[0]) ? (int) json_decode($r, true)['nhan'] : (int) substr($http_response_header[0], 9, 3);
+};
+$napDk(['kieu' => 'ngay', 'den' => time(), 'thu' => [], 'xong' => true]);
+la('trạm chưa chạy bản mới thì chưa xin tệp', null, $napDk(['hoi' => true, 'tep' => true])['d']['viec']);
+preg_match("/KHOA = '([0-9a-f]{64})'/", goi('POST', 'api/co-van/tao-tram')['d']['tep'], $m);
+$khoaDkT = $m[1];
+$tram($khoaDkT, 'lay', ['co_san' => [], 'tep' => ['loi' => '']]);
+la('tập lệnh bản cũ không được giao việc lạ', null, $napDk(['hoi' => true])['d']['viec']);
+$vdk = $napDk(['hoi' => true, 'tep' => true])['d']['viec'];
+la('đọc danh mục từ 01/11/2026', ['danh_muc', strtotime('2026-11-01')], [$vdk['kieu'], $vdk['tu']]);
+$tepM = fn (string $ma, string $phan, string $ten, array $x = []): array => $x + ['ma' => $ma, 'luong' => 'l1', 'luc' => strtotime('2026-11-20 09:00') * 1000, 'nguoi_gui' => 'Khoa <k@x.vn>', 'tieu_de' => 'Mời họp', 'phan' => $phan, 'ten' => $ten, 'co' => 5];
+$dmTep = [$tepM('m1', '1', '../Thư mời.pdf'), $tepM('m1', '2', 'a.docx'), $tepM('m2', '1', 'hỏng.pdf', ['luc' => strtotime('2026-11-21 09:00') * 1000]), $tepM('m3', '1', 'to.zip', ['co' => 40000000])];
+la('ghi danh mục, gửi lại không trùng', [4, 0], [$napDk(['kieu' => 'danh_muc', 'den' => time(), 'xong' => true, 'tep' => $dmTep])['d']['moi'], $napDk(['kieu' => 'danh_muc', 'den' => time(), 'xong' => true, 'tep' => $dmTep])['d']['moi']]);
+la('danh mục sai bị từ chối', 422, $napDk(['kieu' => 'danh_muc', 'den' => time(), 'tep' => [$tepM('m 1', '1', 'x')]])['ma']);
+$xin = $napDk(['hoi' => true, 'tep' => true])['d']['viec'];
+la('xin nội dung, bỏ tệp quá lớn', ['tep', ['m1', 'm1', 'm2']], [$xin['kieu'], array_column($xin['tep'], 'ma')]);
+[$t1Dk, $t2Dk, $t3Dk] = array_column($xin['tep'], 'id');
+la('nhận tệp nhị phân; khoá sai hoặc tệp không xin thì không', [1, 1, 401, 0], [$guiTep($t1Dk, "PDF\0\xff", $khoaDk), $guiTep($t2Dk, 'docx', $khoaDk), $guiTep($t3Dk, 'x', $khoaDkT), $guiTep(9999, 'x', $khoaDk)]);
+for ($i = 0; $i < 3; $i++) {
+    $napDk(['kieu' => 'tep_hong', 'id' => $t3Dk, 'loi' => 'Tệp rỗng.']);
+}
+la('tệp hỏng ba lần thì thôi', null, $napDk(['hoi' => true, 'tep' => true])['d']['viec']);
+la('khoá thư không lấy được tệp ra', 401, $tram($khoaDk, 'tep', ['id' => $t1Dk])['ma']);
+
 // Trạm thật (Python) với cố vấn giả
 $h5 = $guiHoi(['co_van' => 'ba_sau']);
 file_put_contents("$tam/tram.py", goi('POST', 'api/co-van/tao-tram')['d']['tep']);
 exec('NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 python3 ' . escapeshellarg(__DIR__ . '/tram.py') . ' ' . escapeshellarg("$tam/tram.py") . ' 2>&1', $ra, $maTram);
 la('trạm Python: ' . ($maTram === 0 ? 'đạt' : implode("\n", $ra)), 0, $maTram);
+$dk = goi('GET', 'api/thu/dinh-kem')['d'];
+la('tệp đã về máy nhà, bản tạm đã xoá', [2, 0, 2, []], [$dk['xong'], $dk['cho'], $dk['loi'], glob("$tam/tep/*")]);
+la('đặt thư mục', [200, 422, 422, 422], array_map(fn (string $t): int => goi('POST', 'api/thu/dinh-kem', ['bat' => true, 'tu' => '2026-11-01', 'thu_muc' => $t])['ma'], ['D:\\2026-Lich', 'D:\\a\\..\\b', '\\\\may\\x', "D:\\a\nb"]));
+$cacTep = CSDL::tatCa('SELECT * FROM tep_thu');
+goi('POST', 'api/thu/ngat');
+CSDL::chay('DELETE FROM cai_dat WHERE khoa = "thu"');
 la('trả lời của trạm lên trang', ['xong', 'Xin chào'], (fn (array $h): array => [$h['trang_thai'], $h['tra_loi']])(goi('GET', 'api/co-van')['d']['hoi'][0]));
 la('khoá trạm cũ mất hiệu lực', 401, $tram($khoaT, 'lay', [])['ma']);
 
@@ -808,6 +845,40 @@ $sau = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ sau', 'tu' => '2025-04-01', '
 la('kỳ sau chép tiêu chí, không chép nội dung', [3, ['', '', '']], [count($sau['tieu_chi']), array_column($sau['tieu_chi'], 'noi_dung')]);
 la('đầu vào sai', [422, 422, 404, 422, 404], [goi('POST', 'api/danh-gia', ['ten' => '', 'tu' => '2025-04-01', 'den' => '2025-04-30'])['ma'], goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => " \n"])['ma'],
     goi('POST', "api/danh-gia/{$sau['ky']['id']}/viec", ['khoa' => ['muc:1'], 'vao' => $tcThi])['ma'], goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => ["x' OR 1"], 'vao' => 'bo'])['ma'], goi('GET', 'api/danh-gia/999')['ma']]);
+// Đếm theo lịch
+$ghiBc('Khảo thí ca sáng', ['loai' => 'su_kien', 'bat_dau' => '2025-03-18 07:30:00', 'ca_ngay' => false]);
+$caHai = $ghiBc('Khảo thí ca sáng', ['loai' => 'su_kien', 'bat_dau' => '2025-03-18 13:30:00', 'ca_ngay' => false]);
+$tcLich = $dg['tieu_chi'][1];
+goi('PATCH', "api/danh-gia/tieu-chi/$tcThi", ['theo_lich' => true, 'du_lieu' => '{số} việc', 'phien_ban' => $tcLich['phien_ban']]);
+$demLich = function () use ($idDg, $tcThi): array {
+    $x = goi('GET', "api/danh-gia/$idDg")['d'];
+    return [array_column($x['tieu_chi'], 'so_viec', 'id')[$tcThi], count(array_filter($x['viec'], fn (array $v): bool => $v['tu_lich']))];
+};
+la('hai ca cùng tên khác giờ tự vào tiêu chí; thời hạn thì vẫn chỉ gợi ý', [3, 2], $demLich());
+file_put_contents("$tam/dg2.xlsx", goi('GET', "api/danh-gia/$idDg/xlsx")['tho']);
+$z = new ZipArchive();
+$z->open("$tam/dg2.xlsx");
+la('{số} thành số trong Excel', true, str_contains((string) $z->getFromName('xl/worksheets/sheet1.xml'), '3 việc'));
+goi('DELETE', "api/muc/{$caHai['id']}");
+la('xoá trên lịch thì số giảm', [2, 1], $demLich());
+// Minh chứng
+$kyMc = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ minh chứng', 'tu' => '2026-11-01', 'den' => '2027-10-31'])['d'];
+$idMc = $kyMc['ky']['id'];
+la('lịch Google được xin từ đầu kỳ đang mở', '2026-11-01', ThuKy\DanhGia::kyDangMo());
+la('xoá thư đã lấy thì bỏ cả danh mục tệp', 0, (int) CSDL::mot('SELECT COUNT(*) AS n FROM tep_thu')['n']);
+foreach ($cacTep as $t) {
+    CSDL::chay('INSERT INTO tep_thu (' . implode(',', array_keys($t)) . ') VALUES (' . implode(',', array_fill(0, count($t), '?')) . ')', array_values($t));
+}
+$kyMc = goi('PUT', "api/danh-gia/$idMc/tieu-chi", ['bang' => "1\tHọp khoa\t\tmời họp"])['d'];
+$tepMc = array_column($kyMc['tep'], null, 'ten')['../Thư mời.pdf'];
+la('thư mời là gợi ý, chưa vào hồ sơ', ['Thư mời, giấy mời', $kyMc['tieu_chi'][0]['id'], null, true], [$tepMc['loai'], $tepMc['goi_y'], $tepMc['tieu_chi_id'], str_contains($tepMc['noi'], 'Thu truong')]);
+$kyMc = goi('POST', "api/danh-gia/$idMc/viec", ['khoa' => [$tepMc['khoa']], 'vao' => $kyMc['tieu_chi'][0]['id']])['d'];
+file_put_contents("$tam/dg3.xlsx", goi('GET', "api/danh-gia/$idMc/xlsx")['tho']);
+$z = new ZipArchive();
+$z->open("$tam/dg3.xlsx");
+la('minh chứng đã nhận có trong Excel', [true, false], [str_contains($x3 = (string) $z->getFromName('xl/worksheets/sheet3.xml'), 'Thư mời.pdf'), str_contains($x3, 'a.docx')]);
+goi('DELETE', "api/danh-gia/$idMc");
+
 // Nhãn Trường
 $doan = fn (string $t, ?string $da = null, array $nhan = [], bool $thu = false): string => ThuKy\Truong::doan($t, $da, $nhan, $thu);
 la('luật: việc trường', array_fill(0, 7, 'truong'), [$doan('Canh thi ca 2'), $doan('Chấm lại phiếu LEC10001_25KTE1'), $doan('Họp bộ môn'), $doan('Gửi số liệu T2025-103'), $doan('Vẽ hình 3', 'Đề tài mô hình gỗ'), $doan('Cúp điện cơ sở 2', null, [], true), $doan('Mua giấy', null, ['trường'])]);

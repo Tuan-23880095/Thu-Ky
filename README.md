@@ -59,6 +59,10 @@ Mỗi ngày một trang (`#/so`, `app/NhatKy.php`), tự viết hoặc bấm nú
 
 Nhãn **Trường** (`app/Truong.php`, `sql/010`): mỗi việc thuộc Trường, Cá nhân hoặc Chưa rõ, tính bằng luật từ tiêu đề và dự án mỗi lần đọc nên việc cũ và mới đều có. Có dấu hiệu cả hai phía thì để Chưa rõ, không lặng lẽ loại ra. Chỗ người dùng chọn tay (bảng `thuoc`) thắng luật; từ khoá riêng đặt trong Cài đặt, không nằm trong mã. Báo cáo có ô "Chỉ việc của trường", hồ sơ đánh giá mặc định chỉ đưa ra việc của trường.
 
+Tiêu chí bật **Đếm thẳng theo lịch** (`sql/011`) tự nhận các buổi khớp từ khoá, nên xoá buổi trên Google Calendar thì số giảm theo; `{số}` trong nội dung được thay khi tải Excel. Tập lệnh lịch chép từ đầu kỳ đánh giá đang mở.
+
+**Tệp đính kèm thư trường** (`app/TepThu.php`): tập lệnh thư gửi danh mục tệp, rồi chỉ gửi nội dung khi trạm trên máy nhà đang chạy. Trạm lưu vào thư mục ghi sẵn trong tệp trạm, không ghi đè, không mở hay chạy tệp; máy chủ xoá bản tạm ngay khi trạm báo xong hoặc sau hai ngày. Tệp trong kỳ hiện ở hồ sơ đánh giá làm gợi ý minh chứng.
+
 ## Hồ sơ đánh giá hằng năm
 
 `#/danh-gia` (`app/DanhGia.php`) xếp việc đã làm vào bộ tiêu chí của từng kỳ. Mẫu đổi thì dán lại bảng tiêu chí từ Excel (STT, nội dung, mức điểm, từ khoá); kỳ mới chép được tiêu chí của kỳ cũ. Từ khoá chỉ tạo gợi ý: việc chỉ vào hồ sơ khi người dùng xếp. Bộ tiêu chí và nội dung kê khai nằm trong CSDL, không đưa vào repo.

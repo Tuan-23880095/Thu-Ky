@@ -84,6 +84,8 @@ goiVe([sk('a', '2')], 'v4'); traLoi.lich_chep = ['day@x'];
 moiTruong.dongBo(); moiTruong.dongBo();
 assert.strictEqual(guiDi.length, 2, 'không đổi thì không gửi lại');
 assert.deepStrictEqual(guiDi[1].su_kien.map((s) => [s.ma, s.ca_ngay, s.bat_dau, s.ket_thuc]), [['mot', false, '2027-01-05 07:30', '2027-01-05 09:30'], ['lap@2027-01-06 07:30', false, '2027-01-06 07:30', '2027-01-06 09:30'], ['caNgay', true, '2027-01-08', '2027-01-09']]);
+traLoi.chep_tu = '2020-11-01'; moiTruong.dongBo(); assert.strictEqual(guiDi.pop().tu, '2020-11-01', 'chép từ đầu kỳ đánh giá');
+traLoi.chep_tu = '2999-01-01'; moiTruong.dongBo(); assert(guiDi.pop().tu < '2999', 'kỳ chưa tới thì vẫn từ 30 ngày trước'); delete traLoi.chep_tu;
 traLoi.lich_chep = []; moiTruong.dongBo(); moiTruong.dongBo();
 assert.deepStrictEqual([guiDi.length, guiDi[2].su_kien, 'su_kien' in guiDi[3]], [4, [], false], 'bỏ chọn thì gửi danh sách rỗng một lần');
 // Thư nhắc

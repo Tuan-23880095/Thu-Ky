@@ -5,13 +5,16 @@
   python thu-ky-tram.py --go     thôi tự chạy
   python thu-ky-tram.py          chạy trong cửa sổ này
 
-Tệp này chứa khoá riêng: không chia sẻ cho người khác. Trạm chỉ gọi ba cố vấn cố định dưới đây,
-không nhận lệnh nào khác từ trang, và không ghi nội dung nhật ký vào tệp log.
+Tệp này chứa khoá riêng: không chia sẻ cho người khác. Trạm chỉ gọi ba cố vấn cố định dưới đây
+và lưu tệp đính kèm thư trường vào THU_MUC_TEP. Trạm không nhận lệnh nào khác từ trang, không mở hay chạy
+tệp đã lưu, không ghi đè tệp có sẵn, và không ghi nội dung nhật ký vào tệp log.
 """
+import hashlib
 import json
 import logging
 import logging.handlers
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -19,11 +22,15 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 
 DIA_CHI = '{{DIA_CHI}}'
 KHOA = '{{KHOA}}'
+# Thư mục nằm trong tệp này chứ không lấy từ trang: trang không bảo trạm ghi vào chỗ khác được.
+THU_MUC_TEP = os.environ.get('THU_KY_THU_MUC_TEP') or '{{THU_MUC}}'
+TEP_TOI_DA = 31000000
 OLLAMA = os.environ.get('THU_KY_OLLAMA', 'http://localhost:11434')
 MO_HINH = os.environ.get('THU_KY_MO_HINH', 'qwen3.6:27b')
 TOI_DA_GIAY = int(os.environ.get('THU_KY_TOI_DA_GIAY', '600'))
@@ -41,12 +48,12 @@ class KhoaSai(Exception):
     pass
 
 
-def gui(duong, than, cho=30):
+def gui(duong, than, cho=30, tho=False):
     yc = urllib.request.Request(DIA_CHI + duong, json.dumps(than).encode('utf-8'),
                                 {'Content-Type': 'application/json', 'X-Thu-Ky-Khoa': KHOA, 'User-Agent': 'thu-ky-tram/1'})
     try:
         with urllib.request.urlopen(yc, timeout=cho) as tl:
-            return json.loads(tl.read().decode('utf-8'))
+            return tl.read(TEP_TOI_DA) if tho else json.loads(tl.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         if e.code == 401:
             raise KhoaSai from None
@@ -167,6 +174,76 @@ def co_san():
     return co + (['ba_sau'] if co_ollama() else [])
 
 
+# ---- Tệp đính kèm thư trường ----
+
+def loi_thu_muc():
+    # Không tự tạo thư mục gốc: thiếu thường là do sai máy hoặc chưa cắm ổ.
+    return '' if os.path.isdir(THU_MUC_TEP) else 'Không thấy thư mục %s trên máy này.' % THU_MUC_TEP
+
+
+def ten_sach(ten):
+    """Tên do người gửi thư đặt nên không tin được: bỏ đường dẫn, ký tự điều khiển, ký tự đảo chiều chữ, tên riêng của Windows."""
+    ten = ''.join('_' if c in '<>:"/\\|?*' else c for c in unicodedata.normalize('NFC', ten) if unicodedata.category(c) not in ('Cc', 'Cf', 'Cs', 'Zl', 'Zp'))
+    ten = ten.strip(' .') or 'tep'
+    goc, duoi = os.path.splitext(ten)
+    if re.fullmatch(r'(?i)(con|prn|aux|nul|com\d|lpt\d)', ten.split('.')[0].strip()):
+        goc = '_' + goc
+    return goc[:120].rstrip(' .') + duoi[:20]
+
+
+def bam_tep(tep):
+    with open(tep, 'rb') as t:
+        return hashlib.file_digest(t, 'sha256').hexdigest() if hasattr(hashlib, 'file_digest') else hashlib.sha256(t.read()).hexdigest()
+
+
+def luu_tep(t, noi_dung):
+    if hashlib.sha256(noi_dung).hexdigest() != t['bam']:
+        raise ValueError('sai mã kiểm')
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', t['ngay']):
+        raise ValueError('sai ngày')
+    cho = os.path.join(THU_MUC_TEP, 'Thu truong', t['ngay'])
+    os.makedirs(cho, exist_ok=True)
+    goc, duoi = os.path.splitext(ten_sach(t['ten']))
+    for lan in range(1, 1000):
+        noi = os.path.join(cho, goc + (' (%d)' % lan if lan > 1 else '') + duoi)
+        try:
+            tep = open(noi, 'xb')  # 'x': có sẵn thì báo lỗi, không ghi đè
+        except FileExistsError:
+            if os.path.isfile(noi) and bam_tep(noi) == t['bam']:
+                return noi  # đã lưu từ lần trước
+            continue
+        try:
+            with tep:
+                tep.write(noi_dung)
+        except OSError:
+            os.remove(noi)  # chính trạm vừa tạo và chưa ghi xong
+            raise
+        if WINDOWS:
+            try:  # Đánh dấu tải từ Internet để Windows và Office mở ở chế độ bảo vệ.
+                with open(noi + ':Zone.Identifier', 'w') as dau:
+                    dau.write('[ZoneTransfer]\nZoneId=3\n')
+            except OSError:
+                pass
+        return noi
+    raise ValueError('quá nhiều tệp trùng tên')
+
+
+def lay_tep(ds):
+    for t in ds:
+        try:
+            noi = luu_tep(t, gui('tep', {'id': t['id']}, 180, tho=True))
+        except KhoaSai:
+            raise
+        except urllib.error.URLError:
+            raise  # mạng hoặc trang lỗi: để vòng sau thử lại
+        except (OSError, ValueError) as e:
+            log.warning('Chưa lưu được tệp %s: %s', t['id'], type(e).__name__)
+            gui('tep-xong', {'id': t['id'], 'loi': 'Máy nhà chưa lưu được tệp (%s).' % type(e).__name__})
+            continue
+        gui('tep-xong', {'id': t['id'], 'noi': noi})
+        log.info('Đã lưu tệp %s', t['id'])
+
+
 # ---- Vòng chính ----
 
 def lam(viec, ngung, kq):
@@ -232,10 +309,13 @@ def chay():
     loi_truoc = None
     while True:
         try:
-            d = gui('lay', {'co_san': co_san()})
+            d = gui('lay', {'co_san': co_san(), 'tep': {'loi': loi_thu_muc()}})
             loi_truoc = None
             if d.get('viec'):
                 mot_viec(d['viec'])
+                continue
+            if d.get('tep'):
+                lay_tep(d['tep'])
                 continue
             cho = min(60, max(3, int(d.get('cho') or 30)))
         except KhoaSai:
@@ -276,6 +356,7 @@ def thu():
     co = co_san()
     for ten in CO_VAN:
         print('%-12s %s' % (ten, 'có' if ten in co else 'không thấy'))
+    print(loi_thu_muc() or 'Tệp đính kèm thư trường sẽ lưu vào %s' % os.path.join(THU_MUC_TEP, 'Thu truong'))
     try:
         # Hỏi như đang bận để không nhận nhầm một việc đang chờ.
         gui('lay', {'dang': {'id': 0, 'ma': ''}})

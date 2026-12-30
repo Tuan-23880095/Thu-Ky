@@ -14,6 +14,8 @@ final class Api
                 self::tra(match ($duong) {
                     'tram/lay' => CoVan::lay(self::than()),
                     'tram/tra' => CoVan::tra(self::than()),
+                    'tram/tep' => TepThu::xuat((int) (self::than()['id'] ?? 0)),
+                    'tram/tep-xong' => TepThu::daLuu(self::than()),
                     default => throw new LoiYeuCau('Không có địa chỉ này.', 404),
                 });
             }
@@ -24,6 +26,10 @@ final class Api
             if ($duong === 'thu/nap' && $cach === 'POST') {
                 NhacGoogle::kiemKhoa((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''), Thu::TEN);
                 self::tra(Thu::nap(self::than(12000000)));
+            }
+            if ($duong === 'thu/tep' && $cach === 'POST') {
+                NhacGoogle::kiemKhoa((string) ($_SERVER['HTTP_X_THU_KY_KHOA'] ?? ''), Thu::TEN);
+                self::tra(TepThu::nhan((int) ($_GET['id'] ?? 0), self::tho(TepThu::TOI_DA)));
             }
             if ($cach !== 'GET') {
                 self::kiemNguon();
@@ -119,6 +125,12 @@ final class Api
                 return NhacGoogle::trangThai();
             case 'GET thu':
                 return Thu::trangThai();
+            case 'GET thu/dinh-kem':
+                return TepThu::trangThai();
+            case 'POST thu/dinh-kem':
+                return TepThu::dat($d);
+            case 'POST thu/dinh-kem-lai':
+                return TepThu::thuLai();
             case 'POST thu/tao':
                 return Thu::tao();
             case 'POST thu/ngat':
@@ -293,12 +305,18 @@ final class Api
         }
     }
 
-    private static function than(int $toiDa = 200000): array
+    private static function tho(int $toiDa): string
     {
         $tho = (string) file_get_contents('php://input', false, null, 0, $toiDa + 1);
         if (strlen($tho) > $toiDa) {
             throw new LoiYeuCau('Yêu cầu quá lớn.', 413);
         }
+        return $tho;
+    }
+
+    private static function than(int $toiDa = 200000): array
+    {
+        $tho = self::tho($toiDa);
         $d = $tho === '' ? [] : json_decode($tho, true);
         if (!is_array($d)) {
             throw new LoiYeuCau('Yêu cầu không đúng dạng JSON.', 400);

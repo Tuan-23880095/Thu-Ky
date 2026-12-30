@@ -71,6 +71,7 @@ final class Thu
     {
         CSDL::giaoDich(function (): void {
             CSDL::chay('DELETE FROM thu');
+            TepThu::xoaHet();
             DienSan::tuThu([], go: true);
             self::luuCaiDat(['nam' => null]);
         });
@@ -86,7 +87,11 @@ final class Thu
                 self::luuCaiDat(['hop_thu' => $d['hop_thu']]);
             }
             $viec = self::viec();
-            if (($viec['kieu'] ?? null) !== 'ngay') {
+            // Tập lệnh bản cũ không biết lấy tệp thì không giao.
+            if (($d['tep'] ?? null) === true && ($viec['kieu'] ?? null) !== 'ngay') {
+                $viec = TepThu::viec() ?? $viec;
+            }
+            if (!in_array($viec['kieu'] ?? null, ['ngay', 'danh_muc', 'tep'], true)) {
                 try {
                     Gemini::chay(20); // Google cho tập lệnh chờ tối đa 60 giây.
                 } catch (\Throwable $e) {
@@ -96,6 +101,12 @@ final class Thu
             return ['viec' => $viec];
         }
         $kieu = $d['kieu'] ?? null;
+        if ($kieu === 'danh_muc') {
+            return TepThu::danhMuc($d);
+        }
+        if ($kieu === 'tep_hong') {
+            return TepThu::hong((int) ($d['id'] ?? 0), is_string($d['loi'] ?? null) ? $d['loi'] : 'Không lấy được tệp từ hộp thư.');
+        }
         if (!in_array($kieu, ['ngay', 'nam'], true) || !is_int($d['den'] ?? null) || !is_array($d['thu'] ?? null) || count($d['thu']) > 100) {
             throw new LoiYeuCau('Gói thư không đúng dạng.', 422);
         }

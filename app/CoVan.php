@@ -229,7 +229,8 @@ final class CoVan
         CSDL::chay('REPLACE INTO khoa_ngoai (ten, ma_bam, tao_luc) VALUES (?, ?, NOW())', [self::TEN_TRAM, hash('sha256', $khoa)]);
         CSDL::chay('DELETE FROM cai_dat WHERE khoa = "tram"');
         $diaChi = rtrim((string) CauHinh::lay('nguon'), '/') . CauHinh::goc() . 'api/tram/';
-        return self::tram() + ['tep' => strtr((string) file_get_contents(__DIR__ . '/tram-co-van.py'), ['{{DIA_CHI}}' => $diaChi, '{{KHOA}}' => $khoa])];
+        return self::tram() + ['tep' => strtr((string) file_get_contents(__DIR__ . '/tram-co-van.py'), ['{{DIA_CHI}}' => $diaChi, '{{KHOA}}' => $khoa,
+            '{{THU_MUC}}' => addcslashes(TepThu::thuMuc(), "\\'")])];
     }
 
     public static function ngatTram(): array
@@ -269,7 +270,7 @@ final class CoVan
             return ['id' => (int) $v['id'], 'ma' => $ma, 'co_van' => $v['co_van'], 'noi_dung' => $v['du_lieu_gui']];
         });
         $mo = CSDL::mot('SELECT gia_tri FROM cai_dat WHERE khoa = "co_van_mo"');
-        return ['viec' => $viec, 'huy' => false, 'cho' => $mo !== null && (int) $mo['gia_tri'] > time() - 60 ? 5 : 30];
+        return ['tep' => is_array($d['tep'] ?? null) ? TepThu::choTram($d['tep']) : [], 'viec' => $viec, 'huy' => false, 'cho' => $mo !== null && (int) $mo['gia_tri'] > time() - 60 ? 5 : 30];
     }
 
     public static function tra(array $d): array
