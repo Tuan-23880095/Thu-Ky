@@ -174,7 +174,7 @@ final class BaoCao
                 default => 'da_lam',
             };
             $ds[] = [
-                'kieu' => $kieu, 'id' => $m['id'], 'tieu_de' => $m['tieu_de'], 'loai' => $m['loai'], 'loai_ten' => $m['loai_ten'], 'nguon' => $nguon, 'nguoi' => '',
+                'kieu' => $kieu, 'id' => $m['id'], 'khoa' => 'muc:' . $m['id'], 'tieu_de' => $m['tieu_de'], 'loai' => $m['loai'], 'loai_ten' => $m['loai_ten'], 'nguon' => $nguon, 'nguoi' => '',
                 'ngay' => $kieu === 'viec' ? null : ($kieu === 'gap' ? $ngay($m['bat_dau']) : $m['ngay']), 'den_ngay' => $kieu === 'gap' ? $ngay($m['ket_thuc'] ?? $m['bat_dau']) : null,
                 'han' => $kieu === 'viec' ? $ngay($m['han']) : null, 'xong' => $kieu === 'viec' && $m['trang_thai'] === 'xong' ? $ngay($m['xong_luc'] ?? $m['han']) : null,
                 'trang_thai' => $m['trang_thai'], 'du_an' => $m['du_an_ten'], 'nhan' => array_map(fn (string $n): string => '#' . $n, $m['nhan']),
@@ -209,7 +209,7 @@ final class BaoCao
             // Việc có thể được tích xong ở Thu Ký trước khi Hộp việc đổi.
             $xong = $t['xong'] ?? ($m !== null && $m['trang_thai'] === 'xong' ? substr((string) ($m['xong_luc'] ?? $m['han']), 0, 10) : null);
             $ds[] = [
-                'kieu' => 'viec', 'id' => $m['id'] ?? null, 'tieu_de' => $m['tieu_de'] ?? $t['title'], 'loai' => 'viec', 'loai_ten' => 'Việc trong Hộp việc',
+                'kieu' => 'viec', 'id' => $m['id'] ?? null, 'khoa' => 'viec:' . $id, 'tieu_de' => $m['tieu_de'] ?? $t['title'], 'loai' => 'viec', 'loai_ten' => 'Việc trong Hộp việc',
                 'nguon' => $t['who'] === self::TOI ? 'hv_toi' : 'hv_khac', 'nguoi' => $t['who'], 'ngay' => null, 'den_ngay' => null, 'han' => $t['han'], 'xong' => $xong,
                 'trang_thai' => $xong === null ? 'mo' : 'xong', 'du_an' => $m['du_an_ten'] ?? $da['tieu_de'] ?? $hv['du_an'][$t['project_id']] ?? null,
                 'nhan' => array_merge($t['grp'] === '' ? [] : [$t['grp']], array_map(fn (string $n): string => '#' . $n, $m['nhan'] ?? [])),

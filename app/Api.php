@@ -173,12 +173,30 @@ final class Api
             return BaoCao::lap($d);
         }
         if ($duong === 'bao-cao/xlsx' && $cach === 'GET') {
-            $tep = BaoCao::xlsx($d);
-            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-            header('Content-Disposition: attachment; filename="bao-cao-' . $d['tu'] . '-den-' . $d['den'] . '.xlsx"');
-            header('Cache-Control: no-store');
-            echo $tep;
-            exit;
+            self::excel(BaoCao::xlsx($d), 'bao-cao-' . $d['tu'] . '-den-' . $d['den']);
+        }
+        if ($p[0] === 'danh-gia') {
+            $id = ctype_digit($p[1] ?? '') ? (int) $p[1] : 0;
+            switch ($cach . ' ' . ($so === 1 ? '' : ($id > 0 ? 'ky' : $p[1])) . (isset($p[2]) ? '/' . ($id > 0 ? $p[2] : 'so') : '')) {
+                case 'GET ':
+                    return DanhGia::danhSach();
+                case 'POST ':
+                    return DanhGia::tao($d);
+                case 'GET ky':
+                    return DanhGia::lay($id);
+                case 'PUT ky':
+                    return DanhGia::sua($id, $d);
+                case 'DELETE ky':
+                    return DanhGia::xoa($id);
+                case 'PUT ky/tieu-chi':
+                    return DanhGia::datTieuChi($id, self::chuoi($d, 'bang'));
+                case 'POST ky/viec':
+                    return DanhGia::xep($id, $d);
+                case 'PATCH tieu-chi/so':
+                    return DanhGia::suaTieuChi((int) $p[2], $d);
+                case 'GET ky/xlsx':
+                    self::excel(DanhGia::xlsx($id), 'ho-so-danh-gia-' . $id);
+            }
         }
         if ($so === 2 && $lenh === 'GET so') {
             return NhatKy::lay($p[1]);
@@ -236,6 +254,15 @@ final class Api
             }
         }
         throw new LoiYeuCau('Không có địa chỉ này.', 404);
+    }
+
+    private static function excel(string $tep, string $ten): never
+    {
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $ten . '.xlsx"');
+        header('Cache-Control: no-store');
+        echo $tep;
+        exit;
     }
 
     private static function xuat(bool $html): never

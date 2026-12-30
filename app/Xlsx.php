@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace ThuKy;
 
-/** Ghi tệp Excel tối giản: chữ, số, ngày, chữ đậm và độ rộng cột. Chữ luôn là chữ, không bao giờ thành công thức. */
+/** Ghi tệp Excel tối giản: chữ, số, ngày, chữ đậm, chữ tự xuống dòng và độ rộng cột. Chữ luôn là chữ, không bao giờ thành công thức. */
 final class Xlsx
 {
     /** @param array<string, array{0:list<int>, 1:list<list<mixed>>}> $trang tên trang => [độ rộng cột, các dòng] */
@@ -36,12 +36,12 @@ final class Xlsx
         $z->addFromString('_rels/.rels', "$dau<Relationships xmlns=\"$goi/relationships\"><Relationship Id=\"r1\" Type=\"$vp/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
         $z->addFromString('xl/workbook.xml', "$dau<workbook xmlns=\"$ss\" xmlns:r=\"$vp\"><sheets>$ds</sheets></workbook>");
         $z->addFromString('xl/_rels/workbook.xml.rels', "$dau<Relationships xmlns=\"$goi/relationships\">$noi<Relationship Id=\"rs\" Type=\"$vp/styles\" Target=\"styles.xml\"/></Relationships>");
-        // Kiểu 0: thường; 1: đậm; 2: ngày.
+        // Kiểu 0: thường; 1: đậm; 2: ngày; 3: tự xuống dòng.
         $z->addFromString('xl/styles.xml', "$dau<styleSheet xmlns=\"$ss\"><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"dd/mm/yyyy\"/></numFmts>"
             . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
             . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
         $xong = $z->close();
         $noiDung = $xong ? file_get_contents($tep) : false;
         unlink($tep);
@@ -55,9 +55,10 @@ final class Xlsx
             $vt = chr(65 + $c) . ($so + 1); // Không trang nào quá 26 cột.
             $ra .= match (true) {
                 $v === null || $v === '' => '',
+                ($v['xuong'] ?? null) === '' => '',
                 is_int($v) => "<c r=\"$vt\"><v>$v</v></c>",
                 isset($v['ngay']) => "<c r=\"$vt\" s=\"2\"><v>" . (int) (new \DateTimeImmutable('1899-12-30'))->diff(new \DateTimeImmutable($v['ngay']))->days . '</v></c>',
-                default => "<c r=\"$vt\" t=\"inlineStr\"" . (isset($v['dam']) ? ' s="1"' : '') . '><is><t xml:space="preserve">' . self::chu($v['dam'] ?? $v) . '</t></is></c>',
+                default => "<c r=\"$vt\" t=\"inlineStr\"" . (isset($v['dam']) ? ' s="1"' : (isset($v['xuong']) ? ' s="3"' : '')) . '><is><t xml:space="preserve">' . self::chu($v['dam'] ?? $v['xuong'] ?? $v) . '</t></is></c>',
             };
         }
         return '<row r="' . ($so + 1) . "\">$ra</row>";

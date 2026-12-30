@@ -261,7 +261,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [12, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [15, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -781,6 +781,37 @@ $z = new ZipArchive();
 la('tệp Excel mở được', true, $z->open("$tam/bc.xlsx"));
 $chiTiet = (string) $z->getFromName('xl/worksheets/sheet5.xml');
 la('tệp Excel: năm trang, XML đúng, không có mục riêng tư', [5, true, true, false], [substr_count((string) $z->getFromName('xl/workbook.xml'), '<sheet '), simplexml_load_string($chiTiet) !== false, str_contains($chiTiet, 'Duyệt đúng hạn'), str_contains($chiTiet, 'kín') || str_contains($chiTiet, 'giấu')]);
+// Hồ sơ đánh giá: vẫn dùng dữ liệu tháng 3/2025
+$bang = "STT\tNội dung\tMức điểm\nA\tGiảng dạy\tTối đa 35\n1.1\t\"Dạy trên lớp\nQuy đổi theo phụ lục\"\t0,05/giờ\tdạy nhóm\n5.5\tCông tác coi thi\t+0,5/buổi\tkhảo thí, nộp đề\n7\tHọp đầy đủ\t4/năm\n";
+$dg = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ thử', 'tu' => '2025-03-01', 'den' => '2025-03-31'])['d'];
+$idDg = $dg['ky']['id'];
+$dg = goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => $bang])['d'];
+la('dán bảng Excel thành tiêu chí, ô nhiều dòng tách hướng dẫn', [['A', '1.1', '5.5', '7'], [true, false, false, false], 'Quy đổi theo phụ lục'], [array_column($dg['tieu_chi'], 'ma'), array_column($dg['tieu_chi'], 'muc_lon'), $dg['tieu_chi'][1]['huong_dan']]);
+[, $tcDay, $tcThi, $tcHop] = array_column($dg['tieu_chi'], 'id');
+$viecDg = array_column($dg['viec'], null, 'tieu_de');
+la('từ khoá chỉ gợi ý, chưa xếp vào hồ sơ', [$tcDay, $tcThi, $tcThi, null, null], [$viecDg['Dạy nhóm A']['goi_y'], $viecDg['Nộp đề']['goi_y'], $viecDg['Duyệt đúng hạn']['goi_y'], $viecDg['Họp tổ']['goi_y'], $viecDg['Dạy nhóm A']['tieu_chi_id']]);
+la('việc chưa xong, ý tưởng, mục riêng tư không hiện', [false, false, false, false], [isset($viecDg['Nộp sổ']), isset($viecDg['Ý hay']), isset($viecDg['Chuyện kín']), isset($viecDg['Bản đã giấu'])]);
+goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => [$viecDg['Duyệt đúng hạn']['khoa']], 'vao' => $tcThi]);
+$dg = goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => [$viecDg['Họp tổ']['khoa']], 'vao' => 'bo'])['d'];
+$viecDg = array_column($dg['viec'], null, 'tieu_de');
+la('xếp vào tiêu chí và không đưa vào hồ sơ', [$tcThi, true, null], [$viecDg['Duyệt đúng hạn']['tieu_chi_id'], $viecDg['Họp tổ']['bo'], $viecDg['Họp tổ']['tieu_chi_id']]);
+$tcMoi = goi('PATCH', "api/danh-gia/tieu-chi/$tcHop", ['noi_dung' => '=Họp 4 buổi', 'du_lieu' => '4', 'phien_ban' => $dg['tieu_chi'][3]['phien_ban']])['d'];
+la('soạn nội dung, chặn ghi đè bản cũ', ['=Họp 4 buổi', 409], [$tcMoi['noi_dung'], goi('PATCH', "api/danh-gia/tieu-chi/$tcHop", ['noi_dung' => 'cũ', 'phien_ban' => 1])['ma']]);
+$dg = goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => "1\tTiêu chí mới\n2\tcông tác COI THI\t+1/buổi"])['d'];
+la('mẫu đổi: tiêu chí trùng tên giữ việc và từ khoá, tiêu chí đã soạn không bị xoá, tiêu chí trống thì bỏ', [['Tiêu chí mới', 'công tác COI THI', 'Họp đầy đủ'], $tcThi, 'khảo thí, nộp đề', ['Họp đầy đủ']], [array_column($dg['tieu_chi'], 'ten'), array_column($dg['viec'], 'tieu_chi_id', 'tieu_de')['Duyệt đúng hạn'], $dg['tieu_chi'][1]['tu_khoa'], $dg['giu_lai']]);
+file_put_contents("$tam/dg.xlsx", goi('GET', "api/danh-gia/$idDg/xlsx")['tho']);
+$z = new ZipArchive();
+$z->open("$tam/dg.xlsx");
+$trangDg = (string) $z->getFromName('xl/worksheets/sheet1.xml') . $z->getFromName('xl/worksheets/sheet2.xml');
+la('Excel: có việc đã xếp, không có việc bỏ ra hay việc mới gợi ý, chữ không thành công thức', [true, false, false, true, false], [str_contains($trangDg, 'Duyệt đúng hạn'), str_contains($trangDg, 'Họp tổ'), str_contains($trangDg, 'Dạy nhóm A'), str_contains($trangDg, '=Họp 4 buổi'), str_contains($trangDg, '<f>')]);
+$sau = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ sau', 'tu' => '2025-04-01', 'den' => '2025-04-30', 'theo' => $idDg])['d'];
+la('kỳ sau chép tiêu chí, không chép nội dung', [3, ['', '', '']], [count($sau['tieu_chi']), array_column($sau['tieu_chi'], 'noi_dung')]);
+la('đầu vào sai', [422, 422, 404, 422, 404], [goi('POST', 'api/danh-gia', ['ten' => '', 'tu' => '2025-04-01', 'den' => '2025-04-30'])['ma'], goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => " \n"])['ma'],
+    goi('POST', "api/danh-gia/{$sau['ky']['id']}/viec", ['khoa' => ['muc:1'], 'vao' => $tcThi])['ma'], goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => ["x' OR 1"], 'vao' => 'bo'])['ma'], goi('GET', 'api/danh-gia/999')['ma']]);
+$dl = ThuKy\SaoLuu::duLieu()['bang'];
+la('bản sao lưu có hồ sơ đánh giá', [2, 6, 2], [count($dl['danh_gia']), count($dl['danh_gia_tieu_chi']), count($dl['danh_gia_viec'])]);
+la('xoá kỳ', [1, 404], [count(goi('DELETE', "api/danh-gia/{$sau['ky']['id']}")['d']), goi('GET', "api/danh-gia/{$sau['ky']['id']}")['ma']]);
+
 rename("$tam/hopviec.sqlite", "$tam/an.sqlite");
 la('không đọc được Hộp việc thì nói rõ', [false, 3], [$bc()['luu_y']['doc_hop_viec'], $bc()['so']['hoan_thanh']]);
 rename("$tam/an.sqlite", "$tam/hopviec.sqlite");

@@ -57,6 +57,10 @@ Mỗi ngày một trang (`#/so`, `app/NhatKy.php`), tự viết hoặc bấm nú
 
 `#/bao-cao` (`app/BaoCao.php`) đếm việc hoàn thành, tỷ lệ đúng hạn, họp và sự kiện theo loại, dự án, nhãn, từng tuần hoặc tháng; in ra hoặc tải Excel (`app/Xlsx.php`). Việc của Hộp việc đọc thẳng từ đó, ngày xong là lúc được duyệt, nên bản điền sẵn trên lịch không bị đếm lần hai. Mục riêng tư không bao giờ vào báo cáo; thư, Google Calendar và việc giao cho trợ lý AI chỉ tính khi tích.
 
+## Hồ sơ đánh giá hằng năm
+
+`#/danh-gia` (`app/DanhGia.php`) xếp việc đã làm vào bộ tiêu chí của từng kỳ. Mẫu đổi thì dán lại bảng tiêu chí từ Excel (STT, nội dung, mức điểm, từ khoá); kỳ mới chép được tiêu chí của kỳ cũ. Từ khoá chỉ tạo gợi ý: việc chỉ vào hồ sơ khi người dùng xếp. Bộ tiêu chí và nội dung kê khai nằm trong CSDL, không đưa vào repo.
+
 ## Triển khai
 
 Cần PHP 8.3 (pdo_mysql, pdo_sqlite, mbstring, intl, zlib) và MySQL hoặc MariaDB.
