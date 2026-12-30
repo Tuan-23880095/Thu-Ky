@@ -504,7 +504,7 @@
       } catch (e) { baoLoi(e); }
     });
     const hop = h('section.tong-ket', {}, h('h2', {}, ky === 'ngay' ? 'Tổng kết ngày' : 'Tổng kết tuần'), o,
-      h('div.hang', {}, nutNhap, ky === 'ngay' && h('a', { href: '#/tuan/' + ngay }, 'Xem cả tuần'), tt));
+      h('div.hang', {}, nutNhap, ky === 'ngay' && h('a', { href: '#/tuan/' + ngay }, 'Xem cả tuần'), h('a', { href: '#/bao-cao' }, 'Báo cáo theo khoảng ngày'), tt));
     o.disabled = true;
     goi('GET', `tong-ket/${ky}/${ngay}`).then((d) => {
       if (luot !== doiManHinh) return;
@@ -539,6 +539,94 @@
       h('button.tron', { ariaLabel: 'Tuần sau', title: 'Tuần sau', onclick: () => den(congNgay(ngay, 7)) }, '›')),
     oTongKet('tuan', ngay, luot, ve), sl);
     lamMoi = () => goi('GET', 'tong-ket/tuan/' + ngay).then((d) => { if (luot === doiManHinh) ve(d); }, baoLoi);
+  }
+
+  // ---- Báo cáo ----
+
+  const NGUON_BC = [['tu_ghi', 'Tự ghi trong Thu Ký'], ['hv_toi', 'Hộp việc, giao cho tôi'], ['hv_khac', 'Hộp việc, giao cho trợ lý AI'], ['google', 'Google Calendar'], ['thu', 'Thư trường']];
+  const KET_QUA = { dung_han: 'Đúng hạn', tre: 'Trễ hạn', qua_han: 'Quá hạn, chưa xong', chua_toi: 'Chưa tới hạn' };
+  let nhoBaoCao = null; // giữ khoảng ngày và nguồn đã chọn khi sang màn hình khác
+
+  function manBaoCao() {
+    const luot = ++doiManHinh;
+    const nay = homNay();
+    const cuoiThang = (n) => congNgay(chuoiNgay(new Date(+n.slice(0, 4), +n.slice(5, 7), 1)), -1);
+    const dauThang = nay.slice(0, 8) + '01';
+    const thangTruoc = congNgay(dauThang, -1);
+    const dauQuy = nay.slice(0, 5) + String(Math.floor((nay.slice(5, 7) - 1) / 3) * 3 + 1).padStart(2, '0') + '-01';
+    const dauTuan = congNgay(nay, -((new Date(nay + 'T00:00').getDay() + 6) % 7));
+    const SAN = [['Tuần này', dauTuan, congNgay(dauTuan, 6)], ['Tháng này', dauThang, cuoiThang(nay)], ['Tháng trước', thangTruoc.slice(0, 8) + '01', thangTruoc],
+      ['Quý này', dauQuy, cuoiThang(congNgay(dauQuy, 70))], ['Năm nay', nay.slice(0, 5) + '01-01', nay.slice(0, 5) + '12-31']];
+    nhoBaoCao ||= { tu: dauThang, den: cuoiThang(nay), nguon: ['tu_ghi', 'hv_toi'] };
+    const y = nhoBaoCao;
+    const vn = (n) => (n ? n.slice(8, 10) + '/' + n.slice(5, 7) + '/' + n.slice(0, 4) : '');
+    const tu = h('input', { type: 'date', value: y.tu, required: true });
+    const den = h('input', { type: 'date', value: y.den, required: true });
+    const nutSan = SAN.map(([ten, a, b]) => h('button', { type: 'button', onclick: () => { tu.value = a; den.value = b; doi(); } }, ten));
+    const oNguon = NGUON_BC.map(([ma, ten]) => ({ ma, ten, so: h('span.mo'), o: h('input', { type: 'checkbox', value: ma, checked: y.nguon.includes(ma), onchange: () => doi() }) }));
+    const kq = h('div.bao-cao', {}, h('p.dang-tai', {}, 'Đang tải…'));
+    let lan = 0;
+    const doi = () => {
+      Object.assign(y, { tu: tu.value, den: den.value, nguon: oNguon.filter((x) => x.o.checked).map((x) => x.ma) });
+      SAN.forEach(([, a, b], i) => nutSan[i].setAttribute('aria-pressed', String(a === y.tu && b === y.den)));
+      tai();
+    };
+    const bang = (ten, cot, dong) => h('div.cuon', {}, h('table', {}, h('caption', {}, ten), h('thead', {}, h('tr', {}, cot.map((c) => h('th', { scope: 'col' }, c)))),
+      h('tbody', {}, dong.map((d) => h('tr', {}, d.map((c, i) => (i ? h('td', {}, c) : h('th', { scope: 'row' }, c))))))));
+    const so = (n, chu, phu) => h('div', {}, h('strong', {}, n), h('span', {}, chu), phu && h('span.mo', {}, phu));
+    const ve = (d) => {
+      const s = d.so; const l = d.luu_y;
+      const COT = ['Hoàn thành', 'Đến hạn', 'Đúng hạn', 'Họp, sự kiện'];
+      const hang = (ds) => ds.map((x) => [x.ten, x.hoan_thanh, x.den_han, x.dung_han, x.gap]);
+      for (const x of oNguon) x.so.textContent = ` (${l.theo_nguon[x.ma]})`;
+      const luuY = [
+        l.dau_ghi && `Thu Ký có ghi chép từ ${vn(l.dau_ghi)}. Trước ngày đó số liệu tự ghi còn thiếu${l.dau_hop_viec && d.nguon.some((n) => n.startsWith('hv_')) ? `; việc trong Hộp việc có từ ${vn(l.dau_hop_viec)}` : ''}.`,
+        l.chua_het_ky && `Kỳ báo cáo chưa kết thúc, số liệu tính tới ${gio(d.lap_luc)} ngày ${vn(d.lap_luc)}.`,
+        l.uoc > 0 && `${l.uoc} việc không có ngày duyệt xong, lấy ngày cập nhật cuối làm ngày xong.`,
+        !l.doc_hop_viec && 'Chưa đọc được Hộp việc, báo cáo thiếu các việc ở đó.'].filter(Boolean);
+      const rieng = [
+        l.rieng_tu > 0 && `${l.rieng_tu} mục riêng tư trong kỳ không được tính và không có trong báo cáo.`,
+        l.trung > 0 && `${l.trung} mục trùng tên, trùng ngày chỉ đếm một lần.`,
+        l.can_xem_lai > 0 && `${l.can_xem_lai} mục còn trong khay Cần xem lại, có thể sai loại hoặc sai ngày.`,
+        l.ngay_trong > 0 && `${l.ngay_trong} ngày làm việc trong kỳ chưa có ghi chép.`].filter(Boolean);
+      kq.replaceChildren(...[
+        h('h2.ten-bc', {}, `Báo cáo công việc từ ${vn(d.tu)} đến ${vn(d.den)}`),
+        d.chi_tiet.length === 0 && h('p.trong', {}, 'Không có mục nào trong khoảng này với các nguồn đã chọn.'),
+        h('div.con-so', {},
+          so(s.hoan_thanh, 'việc đã hoàn thành'),
+          so(s.ty_le === null ? '–' : s.ty_le + '%', 'đúng hạn', s.den_han ? `${s.dung_han} đúng, ${s.tre} trễ, ${s.qua_han} quá hạn chưa xong${s.chua_toi ? `, ${s.chua_toi} chưa tới hạn (không tính)` : ''}` : 'Không có việc nào đến hạn'),
+          so(s.gap, 'họp và sự kiện', s.gap ? `${s.gap_xong} đã đánh dấu xong` : '')),
+        luuY.length > 0 && h('ul.luu-y', {}, luuY.map((c) => h('li', {}, c))),
+        rieng.length > 0 && h('details.khong-in', {}, h('summary', {}, 'Ghi chú cho riêng bạn, không in ra'), h('ul', {}, rieng.map((c) => h('li', {}, c)))),
+        d.theo_loai.length > 0 && bang('Theo loại', ['Loại', ...COT], hang(d.theo_loai)),
+        d.theo_du_an.length > 0 && bang('Theo dự án', ['Dự án', ...COT], hang(d.theo_du_an)),
+        d.theo_nhan.length > 0 && bang('Theo nhãn và nhóm', ['Nhãn, nhóm', ...COT], hang(d.theo_nhan)),
+        d.theo_ky.length > 1 && bang(d.theo_ky[0].thang ? 'Theo tháng' : 'Theo tuần', [d.theo_ky[0].thang ? 'Tháng' : 'Tuần', 'Hoàn thành', 'Họp, sự kiện'],
+          d.theo_ky.map((x) => [x.thang ? x.tu.slice(5, 7) + '/' + x.tu.slice(0, 4) : `${vn(x.tu).slice(0, 5)} đến ${vn(x.den).slice(0, 5)}`, x.hoan_thanh, x.gap])),
+        d.chi_tiet.length > 0 && h('details.chi-tiet', { open: true }, h('summary', {}, `Danh sách (${d.chi_tiet.length})`),
+          bang('', ['Nội dung', 'Ngày', 'Loại', 'Dự án', 'Hạn', 'Kết quả'], d.chi_tiet.map((x) => [
+            x.id ? h('button.chu', { type: 'button', onclick: () => moMuc(x) }, x.tieu_de) : x.tieu_de, vn(x.ngay || x.xong || x.han), x.loai_ten, x.du_an || '', vn(x.han),
+            x.ket_qua ? KET_QUA[x.ket_qua] : x.hoan_thanh || x.trang_thai === 'xong' ? 'Hoàn thành' : ''])))].filter(Boolean));
+    };
+    const tai = async () => {
+      if (!tu.value || !den.value) return;
+      const n = ++lan;
+      const duoi = `?tu=${y.tu}&den=${y.den}&nguon=${y.nguon.join(',')}`;
+      nutExcel.href = GOC + 'api/bao-cao/xlsx' + duoi;
+      try {
+        const d = await goi('GET', 'bao-cao' + duoi);
+        if (n === lan && luot === doiManHinh) ve(d);
+      } catch (e) { if (n === lan && luot === doiManHinh) { baoLoi(e); kq.replaceChildren(h('p.trong', {}, e.message)); } }
+    };
+    const nutExcel = h('a.nut', { download: '' }, 'Tải Excel');
+    tu.addEventListener('change', doi); den.addEventListener('change', doi);
+    khung('ngay', h('h1.khong-in', {}, 'Báo cáo theo khoảng ngày'),
+      h('div.chon-bc', {}, h('div.hang', {}, nutSan), h('div.hang', {}, h('label.o', {}, 'Từ ngày', tu), h('label.o', {}, 'Đến ngày', den)),
+        h('fieldset', {}, h('legend', {}, 'Tính việc từ'), oNguon.map((x) => h('label.tich', {}, x.o, h('span', {}, x.ten, x.so)))),
+        h('div.hang', {}, nutExcel, h('button', { type: 'button', onclick: () => print() }, 'In hoặc lưu PDF'))), kq);
+    document.title = 'Báo cáo · Thu Ký';
+    lamMoi = tai;
+    doi();
   }
 
   // ---- Dự án ----
@@ -1342,6 +1430,7 @@
     else if (trang === 'du-an') manDuAn(/^\d+$/.test(thamSo || '') ? thamSo : null);
     else if (trang === 'tuan') manTuan(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
     else if (trang === 'so') manSo(/^\d{4}-\d{2}-\d{2}$/.test(thamSo || '') ? thamSo : homNay());
+    else if (trang === 'bao-cao') manBaoCao();
     else if (trang === 'co-van') manCoVan();
     else if (trang === 'tim') manTim();
     else if (trang === 'cai-dat') manCaiDat();

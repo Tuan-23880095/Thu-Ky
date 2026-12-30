@@ -737,6 +737,54 @@ goi('POST', 'api/thu/ngat');
 la('ngắt thì khoá hết hiệu lực', 401, $nap(['hoi' => true])['ma']);
 goi('POST', 'api/google/ngat');
 
+// Báo cáo theo khoảng ngày: dùng tháng 3/2025 để không lẫn với các phép thử khác
+$bc = fn (string $nguon = 'tu_ghi,hv_toi', string $tu = '2025-03-01', string $den = '2025-03-31'): array => goi('GET', "api/bao-cao?tu=$tu&den=$den&nguon=$nguon")['d'];
+la('kỳ trống: không có tỷ lệ thay vì 0%', [0, 0, null, true], [$bc()['so']['hoan_thanh'], $bc()['so']['den_han'], $bc()['so']['ty_le'], $bc()['luu_y']['dau_ghi'] === $homNay]);
+$ghiBc = fn (string $cau, array $x): array => goi('POST', 'api/ghi', ['cau' => $cau, 'sua' => $x + ['can_xem_lai' => false, 'rieng_tu' => false]])['d'];
+$xongBc = function (array $m, string $luc): void {
+    CSDL::chay('UPDATE muc SET trang_thai = "xong", xong_luc = ? WHERE id = ?', [$luc, $m['id']]);
+};
+$ghiBc('Dạy nhóm A', ['loai' => 'da_lam', 'ngay' => '2025-03-05', 'nhan' => ['kpi']]);
+$ghiBc('Ý hay', ['loai' => 'y_tuong', 'ngay' => '2025-03-05']);
+$xongBc($ghiBc('Nộp đề', ['loai' => 'thoi_han', 'han' => '2025-03-10']), '2025-03-10 22:00:00');
+$xongBc($ghiBc('Nộp điểm', ['loai' => 'thoi_han', 'han' => '2025-03-12']), '2025-04-02 08:00:00');
+$ghiBc('Nộp sổ', ['loai' => 'thoi_han', 'han' => '2025-03-20']);
+$xongBc($ghiBc('Việc tháng hai', ['loai' => 'thoi_han', 'han' => '2025-02-20']), '2025-03-02 08:00:00');
+$ghiBc('Họp tổ', ['loai' => 'hop', 'bat_dau' => '2025-03-07 08:00']);
+$ghiBc('Chuyện kín', ['loai' => 'da_lam', 'ngay' => '2025-03-06', 'rieng_tu' => true]);
+$daKin = $ghiBc('Dự án kín', ['loai' => 'du_an', 'bat_dau' => '2025-03-01', 'ket_thuc' => '2025-03-30', 'rieng_tu' => true]);
+$ghiBc('Con của dự án kín', ['loai' => 'da_lam', 'ngay' => '2025-03-06', 'du_an_id' => $daKin['id']]);
+$b = $bc();
+la('đếm đúng việc xong, đúng hạn, trễ, quá hạn', ['hoan_thanh' => 3, 'den_han' => 3, 'dung_han' => 1, 'tre' => 1, 'qua_han' => 1, 'chua_toi' => 0, 'ty_le' => 33, 'gap' => 1, 'gap_xong' => 0, 'quyet_dinh' => 0], $b['so']);
+la('mục riêng tư và con của dự án riêng tư không vào báo cáo', [false, 2], [str_contains(json_encode($b['chi_tiet'], JSON_UNESCAPED_UNICODE), 'kín'), $b['luu_y']['rieng_tu']]);
+la('việc xong ở kỳ sau tính cho kỳ sau', 1, $bc('tu_ghi', '2025-04-01', '2025-04-30')['so']['hoan_thanh']);
+la('nhãn thành tiêu chí', [['#kpi', 1]], array_map(fn (array $x): array => [$x['ten'], $x['hoan_thanh']], $b['theo_nhan']));
+la('tổng theo tuần khớp với tổng chung', [3, 1], [array_sum(array_column($b['theo_ky'], 'hoan_thanh')), array_sum(array_column($b['theo_ky'], 'gap'))]);
+
+$hv->exec("ALTER TABLE tasks ADD COLUMN grp TEXT DEFAULT ''");
+$hv->exec("ALTER TABLE tasks ADD COLUMN updated_at TEXT DEFAULT ''");
+$hv->exec('CREATE TABLE log (id INTEGER PRIMARY KEY, ts TEXT, actor TEXT, action TEXT, task_id TEXT, detail TEXT)');
+$hv->exec("INSERT INTO tasks (id, project_id, title, who, due, status, grp, updated_at) VALUES
+    ('b1', '', 'Duyệt đúng hạn', 'tuan', '2025-03-15', 'xong', 'Khảo thí', '2025-03-20T09:00:00+07:00'), ('b2', '', 'AI làm', 'claude', '2025-03-15', 'xong', '', '2025-03-14T09:00:00+07:00'),
+    ('b3', '', 'Nộp đề', 'tuan', '', 'xong', '', '2025-03-10T09:00:00+07:00'), ('b4', '', 'Bản đã giấu', 'tuan', '2025-03-15', 'xong', '', '2025-03-14T09:00:00+07:00')");
+$hv->exec("INSERT INTO log (ts, action, task_id) VALUES ('2025-03-14T20:00:00+00:00', 'approve', 'b1')");
+$giau = $ghiBc('Bản đã giấu', ['loai' => 'thoi_han', 'han' => '2025-03-15', 'rieng_tu' => true]);
+goi('POST', "api/muc/{$giau['id']}/hop-viec", ['viec' => 'b4']);
+$b = $bc();
+$b1 = array_values(array_filter($b['chi_tiet'], fn (array $x): bool => $x['tieu_de'] === 'Duyệt đúng hạn'))[0];
+la('ngày xong là lúc duyệt, đổi về giờ Việt Nam', ['2025-03-15', 'dung_han', ['Khảo thí'], false], [$b1['xong'], $b1['ket_qua'], $b1['nhan'], $b1['uoc']]);
+la('việc trùng tên trùng ngày đếm một lần; việc của AI để riêng; bản riêng tư vẫn giấu', [4, 1, 1, 3], [$b['so']['hoan_thanh'], $b['luu_y']['trung'], $b['luu_y']['theo_nguon']['hv_khac'], $b['luu_y']['rieng_tu']]);
+la('tích thêm việc của AI', 5, $bc('tu_ghi,hv_toi,hv_khac')['so']['hoan_thanh']);
+la('khoảng ngày sai', [422, 422, 422], [goi('GET', 'api/bao-cao?tu=2025-03-31&den=2025-03-01')['ma'], goi('GET', 'api/bao-cao?tu=2020-01-01&den=2025-03-01')['ma'], goi('GET', 'api/bao-cao/xlsx?tu=x&den=2025-03-01')['ma']]);
+file_put_contents("$tam/bc.xlsx", goi('GET', 'api/bao-cao/xlsx?tu=2025-03-01&den=2025-03-31')['tho']);
+$z = new ZipArchive();
+la('tệp Excel mở được', true, $z->open("$tam/bc.xlsx"));
+$chiTiet = (string) $z->getFromName('xl/worksheets/sheet5.xml');
+la('tệp Excel: năm trang, XML đúng, không có mục riêng tư', [5, true, true, false], [substr_count((string) $z->getFromName('xl/workbook.xml'), '<sheet '), simplexml_load_string($chiTiet) !== false, str_contains($chiTiet, 'Duyệt đúng hạn'), str_contains($chiTiet, 'kín') || str_contains($chiTiet, 'giấu')]);
+rename("$tam/hopviec.sqlite", "$tam/an.sqlite");
+la('không đọc được Hộp việc thì nói rõ', [false, 3], [$bc()['luu_y']['doc_hop_viec'], $bc()['so']['hoan_thanh']]);
+rename("$tam/an.sqlite", "$tam/hopviec.sqlite");
+
 // Khoá khi sai nhiều lần, đổi mật khẩu
 la('đổi mật khẩu', 200, goi('POST', 'api/doi-mat-khau', ['cu' => 'mật khẩu để thử', 'moi' => 'mật khẩu thứ hai'])['ma']);
 la('máy này vẫn vào', 200, goi('GET', 'api/loai')['ma']);

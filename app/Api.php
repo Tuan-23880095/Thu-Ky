@@ -169,6 +169,17 @@ final class Api
         if ($so === 3 && $lenh === 'PUT tong-ket') {
             return TongKet::luu($p[1], $p[2], self::chuoi($d, 'noi_dung'), (int) ($d['phien_ban'] ?? 0));
         }
+        if ($duong === 'bao-cao' && $cach === 'GET') {
+            return BaoCao::lap($d);
+        }
+        if ($duong === 'bao-cao/xlsx' && $cach === 'GET') {
+            $tep = BaoCao::xlsx($d);
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="bao-cao-' . $d['tu'] . '-den-' . $d['den'] . '.xlsx"');
+            header('Cache-Control: no-store');
+            echo $tep;
+            exit;
+        }
         if ($so === 2 && $lenh === 'GET so') {
             return NhatKy::lay($p[1]);
         }

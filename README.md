@@ -53,6 +53,10 @@ Ba cố vấn (Claude, Antigravity, và Ba Sáu chạy bằng Ollama) chỉ đư
 
 Mỗi ngày một trang (`#/so`, `app/NhatKy.php`), tự viết hoặc bấm nút nhờ Ba Sáu hay Antigravity viết qua trạm máy nhà. Lời nhắc chỉ gồm ghi chép, lịch, việc đã xong và thư của ngày đó. Antigravity không nhận mục riêng tư, thư đã gửi hay phần tự tổng kết. Viết lại không đè bài đã sửa tay hoặc bài của cố vấn khác: bản mới nằm riêng chờ chọn.
 
+## Báo cáo theo khoảng ngày
+
+`#/bao-cao` (`app/BaoCao.php`) đếm việc hoàn thành, tỷ lệ đúng hạn, họp và sự kiện theo loại, dự án, nhãn, từng tuần hoặc tháng; in ra hoặc tải Excel (`app/Xlsx.php`). Việc của Hộp việc đọc thẳng từ đó, ngày xong là lúc được duyệt, nên bản điền sẵn trên lịch không bị đếm lần hai. Mục riêng tư không bao giờ vào báo cáo; thư, Google Calendar và việc giao cho trợ lý AI chỉ tính khi tích.
+
 ## Triển khai
 
 Cần PHP 8.3 (pdo_mysql, pdo_sqlite, mbstring, intl, zlib) và MySQL hoặc MariaDB.
