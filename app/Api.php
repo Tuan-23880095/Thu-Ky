@@ -148,6 +148,12 @@ final class Api
                 return Gemini::trangThai();
             case 'POST gemini/thu':
                 return Gemini::motThu(self::chuoi($d, 'ma'));
+            case 'POST thuoc':
+                return Truong::dat($d);
+            case 'GET nhan-truong':
+                return Truong::caiDat();
+            case 'POST nhan-truong':
+                return Truong::datCaiDat($d);
             case 'POST google/nhac':
                 return NhacGoogle::datCachNhac($d);
         }

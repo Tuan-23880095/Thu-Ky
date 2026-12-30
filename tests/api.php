@@ -261,7 +261,7 @@ la('màu sai', 422, goi('POST', 'api/loai', ['ten' => 'x', 'dang' => 'moc', 'mau
 $x = goi('GET', 'api/xuat?dang=html');
 la('xuất HTML thoát thẻ', [true, false], [str_contains($x['tho'], '&lt;b&gt;đậm'), str_contains($x['tho'], '<b>đậm')]);
 $x = goi('GET', 'api/xuat?dang=json');
-la('bản xuất không có mật khẩu và phiên', [15, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
+la('bản xuất không có mật khẩu và phiên', [16, false], [count($x['d']['bang']), str_contains($x['tho'], 'mat_khau_bam')]);
 la('xuất tải về', true, str_contains($x['dau'], 'attachment; filename="thu-ky-'));
 $chup = fn (): array => array_map(function (array $b): array { sort($b); return $b; }, SaoLuu::duLieu()['bang']);
 $truoc = $chup();
@@ -808,6 +808,25 @@ $sau = goi('POST', 'api/danh-gia', ['ten' => 'Kỳ sau', 'tu' => '2025-04-01', '
 la('kỳ sau chép tiêu chí, không chép nội dung', [3, ['', '', '']], [count($sau['tieu_chi']), array_column($sau['tieu_chi'], 'noi_dung')]);
 la('đầu vào sai', [422, 422, 404, 422, 404], [goi('POST', 'api/danh-gia', ['ten' => '', 'tu' => '2025-04-01', 'den' => '2025-04-30'])['ma'], goi('PUT', "api/danh-gia/$idDg/tieu-chi", ['bang' => " \n"])['ma'],
     goi('POST', "api/danh-gia/{$sau['ky']['id']}/viec", ['khoa' => ['muc:1'], 'vao' => $tcThi])['ma'], goi('POST', "api/danh-gia/$idDg/viec", ['khoa' => ["x' OR 1"], 'vao' => 'bo'])['ma'], goi('GET', 'api/danh-gia/999')['ma']]);
+// Nhãn Trường
+$doan = fn (string $t, ?string $da = null, array $nhan = [], bool $thu = false): string => ThuKy\Truong::doan($t, $da, $nhan, $thu);
+la('luật: việc trường', array_fill(0, 7, 'truong'), [$doan('Canh thi ca 2'), $doan('Chấm lại phiếu LEC10001_25KTE1'), $doan('Họp bộ môn'), $doan('Gửi số liệu T2025-103'), $doan('Vẽ hình 3', 'Đề tài mô hình gỗ'), $doan('Cúp điện cơ sở 2', null, [], true), $doan('Mua giấy', null, ['trường'])]);
+la('luật: việc cá nhân', array_fill(0, 5, 'ca_nhan'), [$doan('Dạy kèm nhóm 8'), $doan('Soạn 6 đề Hóa 11'), $doan('Soạn đề KHTN 6'), $doan('Buổi 3', 'Luyện thi lớp 10'), $doan('Coi thi hộ', null, ['cá-nhân'])]);
+la('luật: hai phía hoặc không có dấu hiệu thì chưa rõ', array_fill(0, 4, 'chua_ro'), [$doan('Dạy kèm cho sinh viên'), $doan('Soạn đề Toán 8', 'Đề tài mô hình gỗ'), $doan('Đi lấy giấy tờ'), $doan('Tư vấn cho học sinh lớp 12', null, [], true)]);
+$thuocCua = fn (string $t): string => array_column(goi('GET', "api/danh-gia/$idDg")['d']['viec'], 'thuoc', 'tieu_de')[$t];
+$khoaB1 = $viecDg['Duyệt đúng hạn']['khoa'];
+$khoaHop = $viecDg['Họp tổ']['khoa'];
+la('việc chưa rõ vẫn hiện trong hồ sơ', 'chua_ro', $thuocCua('Họp tổ'));
+la('chọn tay cho việc của Hộp việc và của Thu Ký', [200, 'ca_nhan', 'ca_nhan'], [goi('POST', 'api/thuoc', ['khoa' => [$khoaB1, $khoaHop], 'thuoc' => 'ca_nhan'])['ma'], $thuocCua('Duyệt đúng hạn'), $thuocCua('Họp tổ')]);
+goi('POST', 'api/nhan-truong', ['truong' => 'họp tổ, Nộp ĐỀ', 'ca_nhan' => '']);
+la('từ khoá riêng không đè chỗ đã chọn tay', ['truong', 'ca_nhan'], [$thuocCua('Nộp đề'), $thuocCua('Họp tổ')]);
+goi('POST', 'api/thuoc', ['khoa' => [$khoaHop], 'thuoc' => '']);
+la('trả về cho luật', 'truong', $thuocCua('Họp tổ'));
+$chiTr = goi('GET', 'api/bao-cao?tu=2025-03-01&den=2025-03-31&truong=1')['d'];
+la('báo cáo chỉ việc của trường', [true, false, true], [in_array('Nộp đề', array_column($chiTr['chi_tiet'], 'tieu_de'), true), in_array('Duyệt đúng hạn', array_column($chiTr['chi_tiet'], 'tieu_de'), true), $chiTr['luu_y']['chua_ro'] > 0]);
+$timTr = goi('GET', 'api/tim?chu=' . rawurlencode('#trường họp'))['d']['muc'];
+la('tìm theo #trường', [true, ['truong']], [in_array('Họp tổ', array_column($timTr, 'tieu_de'), true), array_values(array_unique(array_column($timTr, 'thuoc')))]);
+la('nhãn: đầu vào sai', [422, 422, 422], [goi('POST', 'api/thuoc', ['khoa' => ["x' OR 1"], 'thuoc' => 'truong'])['ma'], goi('POST', 'api/thuoc', ['khoa' => [$khoaHop], 'thuoc' => 'gi'])['ma'], goi('POST', 'api/nhan-truong', ['truong' => str_repeat('a', 2001)])['ma']]);
 $dl = ThuKy\SaoLuu::duLieu()['bang'];
 la('bản sao lưu có hồ sơ đánh giá', [2, 6, 2], [count($dl['danh_gia']), count($dl['danh_gia_tieu_chi']), count($dl['danh_gia_viec'])]);
 la('xoá kỳ', [1, 404], [count(goi('DELETE', "api/danh-gia/{$sau['ky']['id']}")['d']), goi('GET', "api/danh-gia/{$sau['ky']['id']}")['ma']]);

@@ -57,6 +57,8 @@ Mỗi ngày một trang (`#/so`, `app/NhatKy.php`), tự viết hoặc bấm nú
 
 `#/bao-cao` (`app/BaoCao.php`) đếm việc hoàn thành, tỷ lệ đúng hạn, họp và sự kiện theo loại, dự án, nhãn, từng tuần hoặc tháng; in ra hoặc tải Excel (`app/Xlsx.php`). Việc của Hộp việc đọc thẳng từ đó, ngày xong là lúc được duyệt, nên bản điền sẵn trên lịch không bị đếm lần hai. Mục riêng tư không bao giờ vào báo cáo; thư, Google Calendar và việc giao cho trợ lý AI chỉ tính khi tích.
 
+Nhãn **Trường** (`app/Truong.php`, `sql/010`): mỗi việc thuộc Trường, Cá nhân hoặc Chưa rõ, tính bằng luật từ tiêu đề và dự án mỗi lần đọc nên việc cũ và mới đều có. Có dấu hiệu cả hai phía thì để Chưa rõ, không lặng lẽ loại ra. Chỗ người dùng chọn tay (bảng `thuoc`) thắng luật; từ khoá riêng đặt trong Cài đặt, không nằm trong mã. Báo cáo có ô "Chỉ việc của trường", hồ sơ đánh giá mặc định chỉ đưa ra việc của trường.
+
 ## Hồ sơ đánh giá hằng năm
 
 `#/danh-gia` (`app/DanhGia.php`) xếp việc đã làm vào bộ tiêu chí của từng kỳ. Mẫu đổi thì dán lại bảng tiêu chí từ Excel (STT, nội dung, mức điểm, từ khoá); kỳ mới chép được tiêu chí của kỳ cũ. Từ khoá chỉ tạo gợi ý: việc chỉ vào hồ sơ khi người dùng xếp. Bộ tiêu chí và nội dung kê khai nằm trong CSDL, không đưa vào repo.

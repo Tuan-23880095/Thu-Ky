@@ -69,12 +69,12 @@ final class DanhGia
             if (!$x['hoan_thanh'] && $x['kieu'] !== 'gap') {
                 continue;
             }
-            $v = ['khoa' => $x['khoa'], 'tieu_de' => $x['tieu_de'], 'ngay' => $x['xong'] ?? $x['ngay'], 'nguon' => $x['nguon'], 'du_an' => $x['du_an'],
+            $v = ['khoa' => $x['khoa'], 'tieu_de' => $x['tieu_de'], 'ngay' => $x['xong'] ?? $x['ngay'], 'nguon' => $x['nguon'], 'du_an' => $x['du_an'], 'thuoc' => $x['thuoc'],
                 'chua_chac' => $x['uoc'] || $x['can_xem_lai'] || ($x['kieu'] === 'gap' && $x['trang_thai'] !== 'xong'), 'tieu_chi_id' => null, 'bo' => false, 'goi_y' => null];
             if (array_key_exists($x['khoa'], $xep)) {
                 $v['tieu_chi_id'] = $xep[$x['khoa']] === null ? null : (int) $xep[$x['khoa']];
                 $v['bo'] = $v['tieu_chi_id'] === null;
-            } else {
+            } elseif ($x['thuoc'] !== 'ca_nhan') {
                 $chu = ' ' . self::chuan(implode(' ', [$x['tieu_de'], $x['du_an'] ?? '', ...$x['nhan']])) . ' ';
                 foreach ($tuKhoa as [$k, $tc]) {
                     if (str_contains($chu, " $k ")) {

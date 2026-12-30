@@ -9,7 +9,7 @@ use DateTimeImmutable;
 final class KhoMuc
 {
     private const CHON = 'SELECT m.*, g.ngay, g.luc, g.noi_dung, l.dang, l.ten AS loai_ten, d.tieu_de AS du_an_ten, d.rieng_tu AS du_an_rieng_tu,
-            (SELECT MIN(nm.nguon) FROM nguon_muc nm WHERE nm.muc_id = m.id) AS nguon,
+            (SELECT MIN(nm.nguon) FROM nguon_muc nm WHERE nm.muc_id = m.id) AS nguon, (SELECT MIN(nm.ma) FROM nguon_muc nm WHERE nm.muc_id = m.id) AS nguon_ma,
             (SELECT GROUP_CONCAT(n.ten ORDER BY n.ten SEPARATOR "\n") FROM muc_nhan mn JOIN nhan n ON n.id = mn.nhan_id WHERE mn.muc_id = m.id) AS nhan
         FROM muc m JOIN ghi_chep g ON g.id = m.ghi_chep_id JOIN loai l ON l.ma = m.loai
         LEFT JOIN muc d ON d.id = m.du_an_id AND d.xoa_luc IS NULL';
@@ -161,7 +161,7 @@ final class KhoMuc
     /** Mọi mục kèm mã nguồn. Với $chiHopViec thì chỉ mục nối với Hộp việc, kể cả mục đã xoá. */
     public static function deBaoCao(bool $chiHopViec = false): array
     {
-        return array_map(self::goi(...), CSDL::tatCa(str_replace('SELECT m.*,', 'SELECT m.*, (SELECT MIN(nm.ma) FROM nguon_muc nm WHERE nm.muc_id = m.id) AS nguon_ma,', self::CHON)
+        return array_map(self::goi(...), CSDL::tatCa(self::CHON
             . ($chiHopViec ? ' WHERE EXISTS (SELECT 1 FROM nguon_muc n WHERE n.muc_id = m.id AND n.nguon IN ("hop_viec", "hop_viec_da"))' : ' WHERE m.xoa_luc IS NULL') . ' ORDER BY m.id'));
     }
 
@@ -199,9 +199,14 @@ final class KhoMuc
     {
         $dk = ['m.xoa_luc IS NULL'];
         $ts = [];
+        $thuoc = null;
         $chu = trim(DocCau::chuanUnicode((string) ($loc['chu'] ?? '')));
         // Mỗi từ phải có mặt; không phân biệt hoa thường và dấu.
         foreach (array_slice(preg_split('/\s+/u', $chu, -1, PREG_SPLIT_NO_EMPTY), 0, 8) as $tu) {
+            if (in_array(mb_strtolower($tu), ['#trường', '#truong'], true)) {
+                $thuoc = 'truong'; // Nhãn này tính lúc đọc, không nằm trong bảng nhãn.
+                continue;
+            }
             if (str_starts_with($tu, '#') && mb_strlen($tu) > 1) {
                 $dk[] = 'EXISTS (SELECT 1 FROM muc_nhan mn JOIN nhan n ON n.id = mn.nhan_id WHERE mn.muc_id = m.id AND n.ten = ?)';
                 $ts[] = mb_strtolower(mb_substr($tu, 1));
@@ -224,7 +229,11 @@ final class KhoMuc
             $dk[] = "$ngayMuc <= ?";
             $ts[] = self::kiemNgay($loc['den']);
         }
-        $ds = CSDL::tatCa(self::CHON . ' WHERE ' . implode(' AND ', $dk) . " ORDER BY $ngayMuc DESC, m.id DESC LIMIT 201", $ts);
+        $ds = CSDL::tatCa(self::CHON . ' WHERE ' . implode(' AND ', $dk) . " ORDER BY $ngayMuc DESC, m.id DESC" . ($thuoc === null ? ' LIMIT 201' : ''), $ts);
+        if ($thuoc !== null) {
+            $ds = array_values(array_filter(array_map(self::goi(...), $ds), fn (array $m): bool => $m['thuoc'] === $thuoc));
+            return ['muc' => array_slice($ds, 0, 200), 'con_nua' => count($ds) > 200];
+        }
         return ['muc' => array_map(self::goi(...), array_slice($ds, 0, 200)), 'con_nua' => count($ds) > 200];
     }
 
@@ -539,6 +548,9 @@ final class KhoMuc
         }
         $m['du_an_rieng_tu'] = (bool) $m['du_an_rieng_tu'];
         $m['nhan'] = $m['nhan'] === null ? [] : explode("\n", $m['nhan']);
+        // Bản chép của việc trong Hộp việc dùng chung khoá với việc gốc, để chọn nhãn ở đâu cũng như nhau.
+        $m['khoa'] = str_starts_with((string) $m['nguon_ma'], 'viec:') ? $m['nguon_ma'] : 'muc:' . $m['id'];
+        ['thuoc' => $m['thuoc'], 'tay' => $m['thuoc_tay']] = Truong::xet($m['khoa'], $m['tieu_de'], $m['du_an_ten'], $m['nhan'], $m['nguon'] === 'thu');
         return $m;
     }
 
